@@ -141,15 +141,15 @@ const usePlaylistStore = create((set, get) => {
       const id = String(songId);
 
       await updatePlaylist(playlistId, (playlist) => {
-          if (playlistContainsSong(playlist, id)) {
-            return playlist;
-          }
-
-          return {
-            ...playlist,
-            songIds: [...playlist.songIds, id],
-          };
+        if (playlistContainsSong(playlist, id)) {
+          return playlist;
         }
+
+        return {
+          ...playlist,
+          songIds: [...playlist.songIds, id],
+        };
+      }
       );
     },
 
@@ -161,49 +161,88 @@ const usePlaylistStore = create((set, get) => {
       const id = String(songId);
 
       await updatePlaylist(playlistId, (playlist) => {
-          if (!playlistContainsSong(playlist, id)) {
-            return playlist;
-          }
-
-          return {
-            ...playlist,
-            songIds: playlist.songIds.filter(
-              (item) => item !== id
-            ),
-          };
+        if (!playlistContainsSong(playlist, id)) {
+          return playlist;
         }
+
+        return {
+          ...playlist,
+          songIds: playlist.songIds.filter(
+            (item) => item !== id
+          ),
+        };
+      }
       );
     },
 
     removeSongFromAllPlaylists: async (songId) => {
-  if (songId == null) return;
+      if (songId == null) return;
 
-  await get().loadPlaylists();
+      await get().loadPlaylists();
 
-  const id = String(songId);
-  const current = get().playlists;
+      const id = String(songId);
+      const current = get().playlists;
 
-  let changed = false;
+      let changed = false;
 
-  const playlists = current.map((playlist) => {
-    if (!playlistContainsSong(playlist, id)) {
-      return playlist;
-    }
+      const playlists = current.map((playlist) => {
+        if (!playlistContainsSong(playlist, id)) {
+          return playlist;
+        }
 
-    changed = true;
+        changed = true;
 
-    return {
-      ...playlist,
-      songIds: playlist.songIds.filter(
-        (item) => item !== id
-      ),
-    };
-  });
+        return {
+          ...playlist,
+          songIds: playlist.songIds.filter(
+            (item) => item !== id
+          ),
+        };
+      });
 
-  if (changed) {
-    await commitPlaylists(playlists);
-  }
-},
+      if (changed) {
+        await commitPlaylists(playlists);
+      }
+    },
+
+    /* -------------------- CLEAN MISSING SONGS -------------------- */
+
+    cleanupMissingSongs: async (availableSongIds) => {
+      if (!(availableSongIds instanceof Set)) {
+        throw new Error("Invalid music library asset IDs.");
+      }
+
+      await get().loadPlaylists();
+
+      const current = get().playlists;
+
+      let removedCount = 0;
+
+      const playlists = current.map((playlist) => {
+        const songIds = playlist.songIds.filter(
+          (id) => availableSongIds.has(String(id))
+        );
+
+        const removed = playlist.songIds.length - songIds.length;
+
+        if (removed === 0) {
+          return playlist;
+        }
+
+        removedCount += removed;
+
+        return {
+          ...playlist,
+          songIds,
+        };
+      });
+
+      if (removedCount > 0) {
+        await commitPlaylists(playlists);
+      }
+
+      return removedCount;
+    },
 
     reorderSongs: async (playlistId, orderedSongIds, expectedSongIds) => {
       await get().loadPlaylists();
@@ -212,27 +251,27 @@ const usePlaylistStore = create((set, get) => {
       const orderedIds = orderedSongIds.map(String);
 
       await updatePlaylist(playlistId, (playlist) => {
-          if (
-            expectedSongIds && !sameOrder(playlist.songIds, expectedSongIds)
-          ) {
-            throw new Error("The playlist changed during reordering.");
-          }
-
-          if (
-            !isValidReorder(playlist.songIds, orderedIds)
-          ) {
-            throw new Error("Invalid playlist ordering.");
-          }
-
-          if (sameOrder(playlist.songIds, orderedIds)) {
-            return playlist;
-          }
-
-          return {
-            ...playlist,
-            songIds: orderedIds,
-          };
+        if (
+          expectedSongIds && !sameOrder(playlist.songIds, expectedSongIds)
+        ) {
+          throw new Error("The playlist changed during reordering.");
         }
+
+        if (
+          !isValidReorder(playlist.songIds, orderedIds)
+        ) {
+          throw new Error("Invalid playlist ordering.");
+        }
+
+        if (sameOrder(playlist.songIds, orderedIds)) {
+          return playlist;
+        }
+
+        return {
+          ...playlist,
+          songIds: orderedIds,
+        };
+      }
       );
     },
 

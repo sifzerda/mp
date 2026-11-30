@@ -8,7 +8,9 @@
     "backgroundColor": "#121212",
     "icon": "./assets/icon.png",
     "splash": {
-      "backgroundColor": "#121212"
+      "backgroundColor": "#121212",
+      "image": "./assets/logo.png",
+      "resizeMode": "contain"
     },
     "android": {
       "versionCode": 4,

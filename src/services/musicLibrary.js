@@ -188,9 +188,12 @@ function normalizeSong(asset, info, metadata, folders) {
 
 /* -------------------- MUSIC SCANNER -------------------- */
 
-export async function getLocalSongs() {
+export async function getLocalSongs({
+  includeAssetIds = false,
+} = {}) {
   const songs = [];
   const seen = new Set();
+  const assetIds = new Set();
 
   const [folders, cache] = await Promise.all([
     getFolderMetadata(),
@@ -209,6 +212,12 @@ export async function getLocalSongs() {
       .exe();
 
     if (assets.length === 0) break;
+
+    for (const asset of assets) {
+      if (asset.id != null) {
+        assetIds.add(String(asset.id));
+      }
+    }
 
     for (
       let i = 0; i < assets.length; i += CONCURRENCY
@@ -258,9 +267,16 @@ export async function getLocalSongs() {
 
   await saveMetadataCache(nextCache);
 
-  return songs.sort((a, b) =>
-    collator.compare(a.title, b.title)
-  );
+songs.sort((a, b) => collator.compare(a.title, b.title));
+
+if (includeAssetIds) {
+  return {
+    songs,
+    assetIds,
+  };
+}
+
+return songs;
 }
 
 /* -------------------- ALBUM TRACK SORTING -------------------- */

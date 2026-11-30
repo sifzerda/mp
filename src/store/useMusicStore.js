@@ -1,15 +1,10 @@
-
 // src/store/useMusicStore.js
 
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-
-import {
-  getLocalSongs,
-  requestMusicPermission,
-} from "../services/musicLibrary";
-
+import usePlaylistStore from "./usePlaylistStore";
+import { getLocalSongs, requestMusicPermission } from "../services/musicLibrary";
 import { getLibraryIndex } from "../utils/musicUtils";
 
 /* -------------------- HELPERS -------------------- */
@@ -24,9 +19,7 @@ function shallowEqual(a, b) {
   }
 
   return keys.every(
-    (key) =>
-      Object.prototype.hasOwnProperty.call(b, key) &&
-      Object.is(a[key], b[key])
+    (key) => Object.prototype.hasOwnProperty.call(b, key) && Object.is(a[key], b[key])
   );
 }
 
@@ -35,11 +28,7 @@ function reconcileSongs(previous, incoming, previousById) {
 
   const songs = incoming.map((song, index) => {
     const existing = previousById.get(String(song.id));
-
-    const result =
-      existing && shallowEqual(existing, song)
-        ? existing
-        : song;
+    const result = existing && shallowEqual(existing, song) ? existing : song;
 
     if (result !== previous[index]) {
       changed = true;
@@ -71,6 +60,7 @@ const initialSongs = [];
 
 let loadPromise;
 let hydrationPromise;
+let previousAssetIds = null;
 
 /* -------------------- HYDRATION -------------------- */
 
@@ -81,13 +71,51 @@ function waitForHydration() {
 
   if (!hydrationPromise) {
     hydrationPromise = Promise.resolve()
-      .then(() => useMusicStore.persist.rehydrate())
+      .then(async () => {
+        await useMusicStore.persist.rehydrate();
+
+        if (!useMusicStore.persist.hasHydrated()) {
+          throw new Error("Unable to load saved library preferences.");
+        }
+      })
       .finally(() => {
         hydrationPromise = null;
       });
   }
 
   return hydrationPromise;
+}
+
+/* -------------------- PLAYLIST CLEANUP -------------------- */
+
+async function cleanupMissingPlaylistEntries(assetIds) {
+  if (!(assetIds instanceof Set) || assetIds.size === 0) {
+    previousAssetIds = null;
+    return;
+  }
+
+  const confirmedAssetIds = previousAssetIds
+    ? new Set([
+        ...previousAssetIds,
+        ...assetIds,
+      ])
+    : null;
+
+  previousAssetIds = assetIds;
+
+  if (!confirmedAssetIds) return;
+
+  try {
+    const removedCount = await usePlaylistStore
+      .getState()
+      .cleanupMissingSongs(confirmedAssetIds);
+
+    if (__DEV__ && removedCount > 0) {
+      console.log(`[Music Library] Removed ${removedCount} missing playlist entries.`);
+    }
+  } catch (error) {
+    console.warn("Unable to clean missing playlist entries:", error?.message);
+  }
 }
 
 /* -------------------- STORE -------------------- */
@@ -121,6 +149,8 @@ const useMusicStore = create(
             const granted = await requestMusicPermission();
 
             if (!granted) {
+              previousAssetIds = null;
+
               set({
                 songs: initialSongs,
                 libraryIndex: getLibraryIndex(initialSongs),
@@ -130,37 +160,46 @@ const useMusicStore = create(
               return;
             }
 
-            const incoming = await getLocalSongs();
+            const {
+              songs: incoming,
+              assetIds,
+            } = await getLocalSongs({
+              includeAssetIds: true,
+            });
 
             const state = get();
 
-            const visibleSongs = filterHiddenSongs(
-              incoming,
-              state.hiddenSongKeys
-            );
-
-            const songs = reconcileSongs(
-              state.songs,
-              visibleSongs,
-              state.libraryIndex.songsById
-            );
+            const visibleSongs = filterHiddenSongs(incoming, state.hiddenSongKeys);
+            const songs = reconcileSongs(state.songs, visibleSongs, state.libraryIndex.songsById);
 
             if (songs !== state.songs) {
               set({
                 songs,
                 libraryIndex: getLibraryIndex(songs),
+                permissionGranted: true,
+              });
+            } else {
+              set({
+                permissionGranted: true,
               });
             }
 
-            set({ permissionGranted: true });
+            await cleanupMissingPlaylistEntries(assetIds);
+
           } catch (error) {
-            set({
-              error: error?.message || "Unable to load music",
-            });
+            previousAssetIds = null;
+
+            if (useMusicStore.persist.hasHydrated()) {
+              set({ error: error?.message || "Unable to load music" });
+            } else {
+              console.error("Library hydration failed:", error);
+            }
           } finally {
             loadPromise = null;
 
-            set({ loading: false });
+            if (useMusicStore.persist.hasHydrated()) {
+              set({ loading: false });
+            }
           }
         })();
 
@@ -181,9 +220,7 @@ const useMusicStore = create(
             return state;
           }
 
-          const songs = state.songs.filter(
-            (item) => getSongKey(item) !== key
-          );
+          const songs = state.songs.filter((item) => getSongKey(item) !== key);
 
           return {
             hiddenSongKeys: [
@@ -204,15 +241,10 @@ const useMusicStore = create(
 
         await waitForHydration();
 
-        const key =
-          typeof songOrKey === "object"
-            ? getSongKey(songOrKey)
-            : String(songOrKey);
+        const key = typeof songOrKey === "object" ? getSongKey(songOrKey) : String(songOrKey);
 
         set((state) => ({
-          hiddenSongKeys: state.hiddenSongKeys.filter(
-            (item) => item !== key
-          ),
+          hiddenSongKeys: state.hiddenSongKeys.filter((item) => item !== key),
         }));
 
         if (loadPromise) await loadPromise;
@@ -242,17 +274,13 @@ const useMusicStore = create(
         const key = getSongKey(song);
 
         set((state) => {
-          const songs = state.songs.filter(
-            (item) => getSongKey(item) !== key
-          );
+          const songs = state.songs.filter((item) => getSongKey(item) !== key);
 
           return {
             songs,
             libraryIndex: getLibraryIndex(songs),
 
-            hiddenSongKeys: state.hiddenSongKeys.filter(
-              (item) => item !== key
-            ),
+            hiddenSongKeys: state.hiddenSongKeys.filter((item) => item !== key),
           };
         });
       },
@@ -266,12 +294,11 @@ const useMusicStore = create(
           getSongKey(song)
         );
       },
-    }),
+    })
 
     {
       name: "music-player-library",
       storage: createJSONStorage(() => AsyncStorage),
-
       skipHydration: true,
 
       partialize: (state) => ({

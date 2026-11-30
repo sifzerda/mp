@@ -1,12 +1,38 @@
 // src/screens/SettingsScreen.jsx
 
+// src/screens/SettingsScreen.jsx
+
 import { useMemo } from "react";
-import { View, Text, Pressable, ScrollView, StyleSheet, Switch, Alert } from "react-native";
-import { Headphones, Sun, Moon, Smartphone, ChevronLeft, Check, RotateCcw, EyeOff, RotateCcw } from "lucide-react-native";
+
+import {
+  View,
+  Text,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Alert,
+} from "react-native";
+
+import {
+  Headphones,
+  Sun,
+  Moon,
+  Smartphone,
+  ChevronLeft,
+  Check,
+  RotateCcw,
+  EyeOff,
+} from "lucide-react-native";
+
 import useSettingsStore from "../store/useSettingsStore";
+import useMusicStore from "../store/useMusicStore";
+
 import useTheme from "../theme/useTheme";
 import { ACCENT_PRESETS } from "../theme/colors";
+
 import ThemePreview from "../components/ThemePreview";
+import AboutApp from "../components/AboutApp";
 
 const THEMES = [
   { value: "light", label: "Light", icon: Sun },
@@ -24,17 +50,9 @@ export default function SettingsScreen({ navigation }) {
   const resetSettings = useSettingsStore((s) => s.resetSettings);
   const colors = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const hiddenSongCount = useMusicStore(
-    (s) => s.hiddenSongKeys.length
-  );
-
-  const restoreAllSongs = useMusicStore(
-    (s) => s.restoreAllSongs
-  );
-
-  const libraryLoading = useMusicStore(
-    (s) => s.loading
-  );
+  const hiddenSongCount = useMusicStore((s) => s.hiddenSongKeys.length);
+  const restoreAllSongs = useMusicStore((s) => s.restoreAllSongs);
+  const libraryLoading = useMusicStore((s) => s.loading);
 
   function handleRestoreSongs() {
     Alert.alert(
@@ -301,6 +319,9 @@ export default function SettingsScreen({ navigation }) {
       <Text style={styles.footer}>
         Your preferences are saved automatically.
       </Text>
+
+      <AboutApp />
+
     </ScrollView>
   );
 }

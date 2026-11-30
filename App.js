@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import {
   View,
   Text,
+  Image,
   ActivityIndicator,
   StyleSheet,
   StatusBar,
@@ -109,14 +110,32 @@ export default function App() {
               </Text>
             </View>
           ) : !ready ? (
-            <View style={styles.center}>
-              <ActivityIndicator
-                size="large"
-                color={colors.primary}
-              />
+            <View style={styles.startup}>
+              <View style={styles.startupContent}>
+                <Image
+                  source={require("./assets/logo.png")}
+                  style={styles.startupLogo}
+                  resizeMode="contain"
+                  accessibilityLabel="Music Player logo"
+                />
 
-              <Text style={styles.loading}>
-                Initializing audio player...
+                <Text style={styles.startupTitle}>
+                  {APP_INFO.name}
+                </Text>
+
+                <ActivityIndicator
+                  size="large"
+                  color="#00d9ff"
+                  style={styles.startupSpinner}
+                />
+
+                <Text style={styles.startupLoading}>
+                  Initializing audio player...
+                </Text>
+              </View>
+
+              <Text style={styles.startupVersion}>
+                Version {APP_INFO.version}
               </Text>
             </View>
           ) : (
@@ -161,5 +180,47 @@ const createStyles = (colors) =>
       color: colors.danger,
       padding: 24,
       textAlign: "center",
+    },
+
+    startup: {
+      flex: 1,
+      backgroundColor: "#08121F",
+      alignItems: "center",
+      justifyContent: "center",
+    },
+
+    startupContent: {
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 12,
+    },
+
+    startupLogo: {
+      width: 160,
+      height: 160,
+      marginBottom: 12,
+    },
+
+    startupTitle: {
+      color: "#ffffff",
+      fontSize: 28,
+      fontWeight: "800",
+      letterSpacing: 0.5,
+    },
+
+    startupSpinner: {
+      marginTop: 16,
+    },
+
+    startupLoading: {
+      color: "#9baec1",
+      fontSize: 14,
+    },
+
+    startupVersion: {
+      position: "absolute",
+      bottom: 24,
+      color: "#9baec1",
+      fontSize: 12,
     },
   });
