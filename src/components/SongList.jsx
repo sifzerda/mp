@@ -23,6 +23,10 @@ import LibraryEmptyState from "./LibraryEmptyState";
 import useMusicStore from "../store/useMusicStore";
 import useSongActions from "../hooks/useSongActions";
 
+import {
+  removeSongFromLibrary,
+} from "../services/songManagementService";
+
 import { filterSongs } from "../utils/musicUtils";
 
 const keyExtractor = (item) => String(item.id);
@@ -56,6 +60,11 @@ const SongRow = memo(function SongRow({
     [song, onAddToQueue]
   );
 
+  const handleRemoveFromLibrary = useCallback(
+    () => removeSongFromLibrary(song),
+    [song]
+  );
+
   return (
     <SongItem
       song={song}
@@ -63,6 +72,7 @@ const SongRow = memo(function SongRow({
       onAddToPlaylist={handleAddToPlaylist}
       onPlayNext={handlePlayNext}
       onAddToQueue={handleAddToQueue}
+      onRemoveFromLibrary={handleRemoveFromLibrary}
     />
   );
 });

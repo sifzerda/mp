@@ -5,7 +5,7 @@ import useSettingsStore from "../store/useSettingsStore";
 import { NativeModules, Platform } from "react-native";
 import usePlaybackStore from "../store/usePlaybackStore";
 
-const REPEAT_MODES = Object.freeze([ "off", "all", "one" ]);
+const REPEAT_MODES = Object.freeze(["off", "all", "one"]);
 const NATIVE_REPEAT_MODES = Object.freeze({ off: RepeatMode.Off, all: RepeatMode.Queue, one: RepeatMode.Track });
 
 let queueId = 0;
@@ -80,7 +80,7 @@ function shuffleTracks(tracks) {
   for (let i = result.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
 
-    [result[i], result[j]] = [ result[j], result[i] ];
+    [result[i], result[j]] = [result[j], result[i]];
   }
 
   return result;
@@ -89,7 +89,7 @@ function shuffleTracks(tracks) {
 function getNextRepeatMode(current) {
   const index = REPEAT_MODES.indexOf(current);
 
-  return REPEAT_MODES[ (index + 1) % REPEAT_MODES.length ];
+  return REPEAT_MODES[(index + 1) % REPEAT_MODES.length];
 }
 
 function isValidQueueIndex(index) {
@@ -321,7 +321,7 @@ export function toggleShuffle() {
     const store = getStore();
     const enabled = !store.shuffle;
 
-    const [queue, index] = await Promise.all([ TrackPlayer.getQueue(), TrackPlayer.getActiveTrackIndex() ]);
+    const [queue, index] = await Promise.all([TrackPlayer.getQueue(), TrackPlayer.getActiveTrackIndex()]);
 
     if (queue.length > 1 && index != null) {
       const current = queue[index];
@@ -426,6 +426,98 @@ export function removeQueuedTrack(index, expectedTrackId) {
 
     await TrackPlayer.remove(index);
     await syncEditedQueue();
+  });
+}
+
+/* -------------------- REMOVE ALL SONG REFERENCES -------------------- */
+
+export function removeSongFromPlaybackQueue(song) {
+  return runOperation(async () => {
+    if (!song) return;
+
+    const songId = String(song.songId ?? song.id);
+    const songUri = song.uri ?? song.url ?? song.localUri;
+
+    function matchesSong(track) {
+      return (
+        String(track.songId ?? track.id) === songId ||
+        Boolean(songUri && track.url === songUri)
+      );
+    }
+
+    const [queue, activeIndex] = await Promise.all([
+      TrackPlayer.getQueue(),
+      TrackPlayer.getActiveTrackIndex(),
+    ]);
+
+    const remaining = queue.filter(
+      (track) => !matchesSong(track)
+    );
+
+    const originalQueue = getStore().originalQueue.filter(
+      (track) => !matchesSong(track)
+    );
+
+    if (remaining.length === queue.length) {
+      getStore().setOriginalQueue(originalQueue);
+      return;
+    }
+
+    try {
+      if (remaining.length === 0) {
+        await TrackPlayer.reset();
+        return;
+      }
+
+      const current = queue[activeIndex];
+
+      if (current && !matchesSong(current)) {
+        const indexes = queue.reduce((result, track, index) => {
+          if (matchesSong(track)) {
+            result.push(index);
+          }
+
+          return result;
+        }, []);
+
+        await TrackPlayer.remove(indexes);
+      } else {
+        const playback = await TrackPlayer.getPlaybackState();
+        const wasPlaying = playback.state === State.Playing;
+
+        const nextTrack =
+          queue
+            .slice((activeIndex ?? -1) + 1)
+            .find((track) => !matchesSong(track)) ||
+          remaining[0];
+
+        const nextIndex = remaining.findIndex(
+          (track) => track.id === nextTrack.id
+        );
+
+        await TrackPlayer.setQueue(remaining);
+        await TrackPlayer.skip(nextIndex);
+
+        if (wasPlaying) {
+          await TrackPlayer.play();
+        } else {
+          await TrackPlayer.pause();
+        }
+      }
+    } finally {
+      const actualQueue = await TrackPlayer.getQueue();
+      const remainingIds = new Set(
+        actualQueue.map((track) => track.id)
+      );
+
+      getStore().setOriginalQueue(
+        getStore().originalQueue.filter(
+          (track) => remainingIds.has(track.id)
+        )
+      );
+
+      notifyQueueChanged();
+    }
   });
 }
 

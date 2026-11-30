@@ -175,6 +175,36 @@ const usePlaylistStore = create((set, get) => {
       );
     },
 
+    removeSongFromAllPlaylists: async (songId) => {
+  if (songId == null) return;
+
+  await get().loadPlaylists();
+
+  const id = String(songId);
+  const current = get().playlists;
+
+  let changed = false;
+
+  const playlists = current.map((playlist) => {
+    if (!playlistContainsSong(playlist, id)) {
+      return playlist;
+    }
+
+    changed = true;
+
+    return {
+      ...playlist,
+      songIds: playlist.songIds.filter(
+        (item) => item !== id
+      ),
+    };
+  });
+
+  if (changed) {
+    await commitPlaylists(playlists);
+  }
+},
+
     reorderSongs: async (playlistId, orderedSongIds, expectedSongIds) => {
       await get().loadPlaylists();
       if (!Array.isArray(orderedSongIds)) return;

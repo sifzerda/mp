@@ -7,6 +7,9 @@ import DraggableFlatList, { ScaleDecorator } from "react-native-draggable-flatli
 import SongItem from "./SongItem";
 import usePlaylistStore from "../store/usePlaylistStore";
 import useThemedStyles from "../theme/useThemedStyles";
+import {
+  removeSongFromLibrary,
+} from "../services/songManagementService";
 
 const keyExtractor = (item) => String(item.id);
 
@@ -27,6 +30,7 @@ const PlaylistSongRow = memo(function PlaylistSongRow({
   const handleRemove = useCallback(() => onRemoveSong?.(song), [onRemoveSong, song]);
   const handleNext = useCallback(() => onPlayNext?.(song), [onPlayNext, song]);
   const handleQueue = useCallback(() => onAddToQueue?.(song), [onAddToQueue, song]);
+  const handleRemoveFromLibrary = useCallback(() => removeSongFromLibrary(song), [song]);
 
   return (
     <ScaleDecorator>
@@ -44,6 +48,7 @@ const PlaylistSongRow = memo(function PlaylistSongRow({
             onRemoveFromPlaylist={onRemoveSong ? handleRemove : undefined}
             onPlayNext={onPlayNext ? handleNext : undefined}
             onAddToQueue={onAddToQueue ? handleQueue : undefined}
+            onRemoveFromLibrary={handleRemoveFromLibrary}
           />
         </View>
 

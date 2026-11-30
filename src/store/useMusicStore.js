@@ -1,7 +1,15 @@
+
 // src/store/useMusicStore.js
 
 import { create } from "zustand";
-import { getLocalSongs, requestMusicPermission } from "../services/musicLibrary";
+import { persist, createJSONStorage } from "zustand/middleware";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+
+import {
+  getLocalSongs,
+  requestMusicPermission,
+} from "../services/musicLibrary";
+
 import { getLibraryIndex } from "../utils/musicUtils";
 
 /* -------------------- HELPERS -------------------- */
@@ -10,11 +18,16 @@ function shallowEqual(a, b) {
   if (a === b) return true;
 
   const keys = Object.keys(a);
+
   if (keys.length !== Object.keys(b).length) {
     return false;
   }
 
-  return keys.every((key) => Object.prototype.hasOwnProperty.call(b, key) && Object.is(a[key], b[key]));
+  return keys.every(
+    (key) =>
+      Object.prototype.hasOwnProperty.call(b, key) &&
+      Object.is(a[key], b[key])
+  );
 }
 
 function reconcileSongs(previous, incoming, previousById) {
@@ -22,7 +35,11 @@ function reconcileSongs(previous, incoming, previousById) {
 
   const songs = incoming.map((song, index) => {
     const existing = previousById.get(String(song.id));
-    const result = existing && shallowEqual(existing, song) ? existing : song;
+
+    const result =
+      existing && shallowEqual(existing, song)
+        ? existing
+        : song;
 
     if (result !== previous[index]) {
       changed = true;
@@ -34,66 +51,234 @@ function reconcileSongs(previous, incoming, previousById) {
   return changed ? songs : previous;
 }
 
+function getSongKey(song) {
+  return String(song.uri || song.id);
+}
+
+function filterHiddenSongs(songs, hiddenSongKeys) {
+  if (!hiddenSongKeys.length) return songs;
+
+  const hidden = new Set(hiddenSongKeys);
+
+  return songs.filter(
+    (song) => !hidden.has(getSongKey(song))
+  );
+}
+
 /* -------------------- INITIAL STATE -------------------- */
 
 const initialSongs = [];
+
 let loadPromise;
+let hydrationPromise;
+
+/* -------------------- HYDRATION -------------------- */
+
+function waitForHydration() {
+  if (useMusicStore.persist.hasHydrated()) {
+    return Promise.resolve();
+  }
+
+  if (!hydrationPromise) {
+    hydrationPromise = Promise.resolve()
+      .then(() => useMusicStore.persist.rehydrate())
+      .finally(() => {
+        hydrationPromise = null;
+      });
+  }
+
+  return hydrationPromise;
+}
 
 /* -------------------- STORE -------------------- */
 
-const useMusicStore = create((set, get) => ({
-  songs: initialSongs,
-  libraryIndex: getLibraryIndex(initialSongs),
+const useMusicStore = create(
+  persist(
+    (set, get) => ({
+      songs: initialSongs,
+      libraryIndex: getLibraryIndex(initialSongs),
 
-  loading: false,
-  permissionGranted: null,
-  error: null,
+      hiddenSongKeys: [],
 
-  loadSongs: () => {
-    if (loadPromise) return loadPromise;
-
-    set({
-      loading: true,
+      loading: false,
+      permissionGranted: null,
       error: null,
-    });
 
-    loadPromise = (async () => {
-      try {
-        const granted = await requestMusicPermission();
+      /* -------------------- LOAD SONGS -------------------- */
 
-        if (!granted) {
-          set({
-            songs: initialSongs,
-            libraryIndex: getLibraryIndex(initialSongs),
-            permissionGranted: false,
-          });
+      loadSongs: () => {
+        if (loadPromise) return loadPromise;
 
-          return;
-        }
+        loadPromise = (async () => {
+          try {
+            await waitForHydration();
 
-        const incoming = await getLocalSongs();
-        const songs = reconcileSongs(get().songs, incoming, get().libraryIndex.songsById);
+            set({
+              loading: true,
+              error: null,
+            });
 
-        if (songs !== get().songs) {
-          set({
+            const granted = await requestMusicPermission();
+
+            if (!granted) {
+              set({
+                songs: initialSongs,
+                libraryIndex: getLibraryIndex(initialSongs),
+                permissionGranted: false,
+              });
+
+              return;
+            }
+
+            const incoming = await getLocalSongs();
+
+            const state = get();
+
+            const visibleSongs = filterHiddenSongs(
+              incoming,
+              state.hiddenSongKeys
+            );
+
+            const songs = reconcileSongs(
+              state.songs,
+              visibleSongs,
+              state.libraryIndex.songsById
+            );
+
+            if (songs !== state.songs) {
+              set({
+                songs,
+                libraryIndex: getLibraryIndex(songs),
+              });
+            }
+
+            set({ permissionGranted: true });
+          } catch (error) {
+            set({
+              error: error?.message || "Unable to load music",
+            });
+          } finally {
+            loadPromise = null;
+
+            set({ loading: false });
+          }
+        })();
+
+        return loadPromise;
+      },
+
+      /* -------------------- REMOVE FROM LIBRARY -------------------- */
+
+      removeFromLibrary: async (song) => {
+        if (!song) return;
+
+        await waitForHydration();
+
+        const key = getSongKey(song);
+
+        set((state) => {
+          if (state.hiddenSongKeys.includes(key)) {
+            return state;
+          }
+
+          const songs = state.songs.filter(
+            (item) => getSongKey(item) !== key
+          );
+
+          return {
+            hiddenSongKeys: [
+              ...state.hiddenSongKeys,
+              key,
+            ],
+
             songs,
             libraryIndex: getLibraryIndex(songs),
-          });
-        }
-
-        set({ permissionGranted: true });
-      } catch (error) {
-        set({
-          error: error?.message || "Unable to load music",
+          };
         });
-      } finally {
-        loadPromise = null;
-        set({ loading: false });
-      }
-    })();
+      },
 
-    return loadPromise;
-  },
-}));
+      /* -------------------- RESTORE SONG -------------------- */
+
+      restoreToLibrary: async (songOrKey) => {
+        if (songOrKey == null) return;
+
+        await waitForHydration();
+
+        const key =
+          typeof songOrKey === "object"
+            ? getSongKey(songOrKey)
+            : String(songOrKey);
+
+        set((state) => ({
+          hiddenSongKeys: state.hiddenSongKeys.filter(
+            (item) => item !== key
+          ),
+        }));
+
+        if (loadPromise) await loadPromise;
+
+        await get().loadSongs();
+      },
+
+      /* -------------------- RESTORE ALL -------------------- */
+
+      restoreAllSongs: async () => {
+        await waitForHydration();
+
+        set({ hiddenSongKeys: [] });
+
+        if (loadPromise) await loadPromise;
+
+        await get().loadSongs();
+      },
+
+      /* -------------------- FORGET DELETED SONG -------------------- */
+
+      forgetDeletedSong: async (song) => {
+        if (!song) return;
+
+        await waitForHydration();
+
+        const key = getSongKey(song);
+
+        set((state) => {
+          const songs = state.songs.filter(
+            (item) => getSongKey(item) !== key
+          );
+
+          return {
+            songs,
+            libraryIndex: getLibraryIndex(songs),
+
+            hiddenSongKeys: state.hiddenSongKeys.filter(
+              (item) => item !== key
+            ),
+          };
+        });
+      },
+
+      /* -------------------- CHECK HIDDEN -------------------- */
+
+      isSongHidden: (song) => {
+        if (!song) return false;
+
+        return get().hiddenSongKeys.includes(
+          getSongKey(song)
+        );
+      },
+    }),
+
+    {
+      name: "music-player-library",
+      storage: createJSONStorage(() => AsyncStorage),
+
+      skipHydration: true,
+
+      partialize: (state) => ({
+        hiddenSongKeys: state.hiddenSongKeys,
+      }),
+    }
+  )
+);
 
 export default useMusicStore;
