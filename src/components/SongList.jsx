@@ -25,6 +25,7 @@ import useSongActions from "../hooks/useSongActions";
 
 import {
   removeSongFromLibrary,
+  deleteSongFromDevice,
 } from "../services/songManagementService";
 
 import { filterSongs } from "../utils/musicUtils";
@@ -65,6 +66,11 @@ const SongRow = memo(function SongRow({
     [song]
   );
 
+  const handleDeleteFromDevice = useCallback(
+    () => deleteSongFromDevice(song),
+    [song]
+  );
+
   return (
     <SongItem
       song={song}
@@ -73,6 +79,7 @@ const SongRow = memo(function SongRow({
       onPlayNext={handlePlayNext}
       onAddToQueue={handleAddToQueue}
       onRemoveFromLibrary={handleRemoveFromLibrary}
+      onDeleteFromDevice={handleDeleteFromDevice}
     />
   );
 });

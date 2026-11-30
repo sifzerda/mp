@@ -273,3 +273,61 @@ export function sortAlbumSongs(songs) {
     collator.compare(a.title, b.title)
   );
 }
+
+/* -------------------- DELETE AUDIO FILE -------------------- */
+
+async function findAudioAsset(song) {
+  let offset = 0;
+
+  while (true) {
+    const assets = await new Query()
+      .eq(AssetField.MEDIA_TYPE, MediaType.AUDIO)
+      .limit(PAGE_SIZE)
+      .offset(offset)
+      .exe();
+
+    const asset = assets.find(
+      (item) => String(item.id) === String(song.id)
+    );
+
+    if (asset) return asset;
+
+    if (assets.length < PAGE_SIZE) return null;
+
+    offset += assets.length;
+  }
+}
+
+export async function deleteLocalSong(song) {
+  if (!song || song.id == null || !song.uri) {
+    throw new Error("Invalid audio file.");
+  }
+
+  const granted = await requestMusicPermission();
+
+  if (!granted) {
+    throw new Error("Music access permission is required.");
+  }
+
+  const asset = await findAudioAsset(song);
+
+  if (!asset) {
+    throw new Error("The audio file could not be found.");
+  }
+
+  const info = await asset.getInfo();
+
+  if (info.uri !== song.uri) {
+    throw new Error("The audio file has changed. Refresh your library.");
+  }
+
+  await asset.delete();
+
+  const remaining = await findAudioAsset(song);
+
+  if (remaining) {
+    throw new Error("The audio file was not deleted or deletion was cancelled.");
+  }
+
+  return true;
+}

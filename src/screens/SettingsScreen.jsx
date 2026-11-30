@@ -1,8 +1,8 @@
 // src/screens/SettingsScreen.jsx
 
 import { useMemo } from "react";
-import { View, Text, Pressable, ScrollView, StyleSheet, Switch } from "react-native";
-import { Headphones, Sun, Moon, Smartphone, ChevronLeft, Check, RotateCcw } from "lucide-react-native";
+import { View, Text, Pressable, ScrollView, StyleSheet, Switch, Alert } from "react-native";
+import { Headphones, Sun, Moon, Smartphone, ChevronLeft, Check, RotateCcw, EyeOff, RotateCcw } from "lucide-react-native";
 import useSettingsStore from "../store/useSettingsStore";
 import useTheme from "../theme/useTheme";
 import { ACCENT_PRESETS } from "../theme/colors";
@@ -24,6 +24,47 @@ export default function SettingsScreen({ navigation }) {
   const resetSettings = useSettingsStore((s) => s.resetSettings);
   const colors = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const hiddenSongCount = useMusicStore(
+    (s) => s.hiddenSongKeys.length
+  );
+
+  const restoreAllSongs = useMusicStore(
+    (s) => s.restoreAllSongs
+  );
+
+  const libraryLoading = useMusicStore(
+    (s) => s.loading
+  );
+
+  function handleRestoreSongs() {
+    Alert.alert(
+      "Restore hidden songs?",
+      "All hidden songs that still exist on your device will become visible in your library again.",
+      [
+        {
+          text: "Cancel",
+          style: "cancel",
+        },
+        {
+          text: "Restore",
+          onPress: async () => {
+            try {
+              await restoreAllSongs();
+
+              const error = useMusicStore.getState().error;
+
+              if (error) throw new Error(error);
+            } catch (error) {
+              Alert.alert(
+                "Restore failed",
+                error?.message || "Unable to restore songs."
+              );
+            }
+          },
+        },
+      ]
+    );
+  }
 
   return (
     <ScrollView
@@ -178,6 +219,66 @@ export default function SettingsScreen({ navigation }) {
             accessibilityLabel="Pause on headphone disconnect"
           />
         </View>
+      </View>
+
+      {/* MUSIC LIBRARY */}
+
+      <Text style={styles.sectionTitle}>
+        MUSIC LIBRARY
+      </Text>
+
+      <View style={styles.panel}>
+        <View style={styles.settingRow}>
+          <View style={styles.settingIcon}>
+            <EyeOff
+              size={24}
+              color={colors.primary}
+            />
+          </View>
+
+          <View style={styles.settingInfo}>
+            <Text style={styles.settingTitle}>
+              Hidden songs
+            </Text>
+
+            <Text style={styles.settingDescription}>
+              {hiddenSongCount === 1
+                ? "1 hidden song"
+                : `${hiddenSongCount} hidden songs`}
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.divider} />
+
+        <Pressable
+          style={[
+            styles.settingRow,
+            (hiddenSongCount === 0 || libraryLoading) && {
+              opacity: 0.4,
+            },
+          ]}
+          disabled={hiddenSongCount === 0 || libraryLoading}
+          onPress={handleRestoreSongs}
+          accessibilityRole="button"
+        >
+          <View style={styles.settingIcon}>
+            <RotateCcw
+              size={22}
+              color={colors.primary}
+            />
+          </View>
+
+          <View style={styles.settingInfo}>
+            <Text style={styles.settingTitle}>
+              Restore all hidden songs
+            </Text>
+
+            <Text style={styles.settingDescription}>
+              Show previously removed songs in your library.
+            </Text>
+          </View>
+        </Pressable>
       </View>
 
       {/* RESET */}

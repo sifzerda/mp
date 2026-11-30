@@ -9,6 +9,7 @@ import usePlaylistStore from "../store/usePlaylistStore";
 import useThemedStyles from "../theme/useThemedStyles";
 import {
   removeSongFromLibrary,
+  deleteSongFromDevice,
 } from "../services/songManagementService";
 
 const keyExtractor = (item) => String(item.id);
@@ -31,6 +32,10 @@ const PlaylistSongRow = memo(function PlaylistSongRow({
   const handleNext = useCallback(() => onPlayNext?.(song), [onPlayNext, song]);
   const handleQueue = useCallback(() => onAddToQueue?.(song), [onAddToQueue, song]);
   const handleRemoveFromLibrary = useCallback(() => removeSongFromLibrary(song), [song]);
+  const handleDeleteFromDevice = useCallback(
+    () => deleteSongFromDevice(song),
+    [song]
+  );
 
   return (
     <ScaleDecorator>
@@ -49,6 +54,7 @@ const PlaylistSongRow = memo(function PlaylistSongRow({
             onPlayNext={onPlayNext ? handleNext : undefined}
             onAddToQueue={onAddToQueue ? handleQueue : undefined}
             onRemoveFromLibrary={handleRemoveFromLibrary}
+            onDeleteFromDevice={handleDeleteFromDevice}
           />
         </View>
 

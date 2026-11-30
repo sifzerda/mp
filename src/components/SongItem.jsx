@@ -129,7 +129,7 @@ function MenuAction({
 
 /* -------------------- OPTIONS MENU -------------------- */
 
-function SongOptionsMenu({
+export function SongOptionsMenu({
   song,
   colors,
   styles,
@@ -390,6 +390,48 @@ function SongItem({
         />
       )}
     </View>
+  );
+}
+
+export function SongMenu({
+  song,
+  disabled = false,
+  ...actions
+}) {
+  const { colors, styles } =
+    useThemedStyles(createStyles);
+
+  const [visible, setVisible] = useState(false);
+
+  const close = useCallback(() => {
+    setVisible(false);
+  }, []);
+
+  return (
+    <>
+      <Pressable
+        style={styles.actionButton}
+        disabled={disabled}
+        onPress={() => setVisible(true)}
+        accessibilityRole="button"
+        accessibilityLabel="Song options"
+      >
+        <EllipsisVertical
+          size={24}
+          color={colors.muted}
+        />
+      </Pressable>
+
+      {visible && (
+        <SongOptionsMenu
+          {...actions}
+          song={song}
+          colors={colors}
+          styles={styles}
+          onClose={close}
+        />
+      )}
+    </>
   );
 }
 

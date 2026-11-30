@@ -2,7 +2,7 @@
 
 import useMusicStore from "../store/useMusicStore";
 import usePlaylistStore from "../store/usePlaylistStore";
-
+import { deleteLocalSong } from "./musicLibrary";
 import {
   removeSongFromPlaybackQueue,
 } from "./audioService";
@@ -86,5 +86,29 @@ export async function cleanupDeletedSong(song) {
     throw new Error(
       "The file was deleted, but some app references could not be removed."
     );
+  }
+}
+
+/* -------------------- PERMANENT DELETION -------------------- */
+
+const pendingDeletions = new Set();
+
+export async function deleteSongFromDevice(song) {
+  validateSong(song);
+
+  const key = String(song.uri ?? song.id);
+
+  if (pendingDeletions.has(key)) return;
+
+  pendingDeletions.add(key);
+
+  try {
+    const deleted = await deleteLocalSong(song);
+
+    if (!deleted) return;
+
+    await cleanupDeletedSong(song);
+  } finally {
+    pendingDeletions.delete(key);
   }
 }

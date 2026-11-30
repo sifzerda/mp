@@ -2,47 +2,53 @@
 
 import { memo, useCallback } from "react";
 import { View, Text, Pressable, StyleSheet, ActivityIndicator } from "react-native";
-import { X, GripVertical, Music, ChevronLeft } from "lucide-react-native";
+import { GripVertical, Music, ChevronLeft } from "lucide-react-native";
 import DraggableFlatList, { ScaleDecorator } from "react-native-draggable-flatlist";
 import AlbumArtwork from "../components/AlbumArtwork";
 import useCurrentSong from "../hooks/useCurrentSong";
 import usePlaybackQueue from "../hooks/usePlaybackQueue";
 import useThemedStyles from "../theme/useThemedStyles";
+import { SongMenu } from "../components/SongItem";
+import useMusicStore from "../store/useMusicStore";
+import {
+  removeSongFromLibrary,
+  deleteSongFromDevice,
+} from "../services/songManagementService";
 
 const keyExtractor = (item) => String(item.id);
 
 /* -------------------- SONG INFORMATION -------------------- */
 
 const QueueSongInformation = memo(function QueueSongInformation({ track, current = false }) {
-    const { styles } = useThemedStyles(createStyles);
-    const song = useCurrentSong(track);
+  const { styles } = useThemedStyles(createStyles);
+  const song = useCurrentSong(track);
 
-    return (
-      <>
-        <AlbumArtwork
-          song={song}
-          size={current ? 56 : 48}
-          borderRadius={current ? 10 : 9}
-        />
+  return (
+    <>
+      <AlbumArtwork
+        song={song}
+        size={current ? 56 : 48}
+        borderRadius={current ? 10 : 9}
+      />
 
-        <View style={styles.songText}>
-          <Text
-            style={styles.songTitle}
-            numberOfLines={1}
-          >
-            {track.title || "Unknown title"}
-          </Text>
+      <View style={styles.songText}>
+        <Text
+          style={styles.songTitle}
+          numberOfLines={1}
+        >
+          {track.title || "Unknown title"}
+        </Text>
 
-          <Text
-            style={styles.songArtist}
-            numberOfLines={1}
-          >
-            {track.artist || "Unknown artist"}
-          </Text>
-        </View>
-      </>
-    );
-  }
+        <Text
+          style={styles.songArtist}
+          numberOfLines={1}
+        >
+          {track.artist || "Unknown artist"}
+        </Text>
+      </View>
+    </>
+  );
+}
 );
 
 /* -------------------- QUEUE ITEM -------------------- */
@@ -59,6 +65,11 @@ const QueueItem = memo(function QueueItem({
   const { colors, styles } = useThemedStyles(createStyles);
 
   const disabled = busy || isActive;
+  const librarySong = useMusicStore((state) =>
+    state.libraryIndex.songsById.get(
+      String(item.songId ?? item.id)
+    )
+  );
 
   function handlePlay() {
     const index = getIndex();
@@ -101,9 +112,20 @@ const QueueItem = memo(function QueueItem({
           accessibilityRole="button"
           accessibilityLabel="Remove from queue"
         >
-          <X
-            size={20}
-            color={colors.danger}
+          <SongMenu
+            song={librarySong || item}
+            disabled={disabled}
+            onRemoveFromQueue={handleRemove}
+            onRemoveFromLibrary={
+              librarySong
+                ? () => removeSongFromLibrary(librarySong)
+                : undefined
+            }
+            onDeleteFromDevice={
+              librarySong
+                ? () => deleteSongFromDevice(librarySong)
+                : undefined
+            }
           />
         </Pressable>
 
