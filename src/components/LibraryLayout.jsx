@@ -1,7 +1,12 @@
 // src/components/LibraryLayout.jsx
 
 import { View, Text, Pressable, StyleSheet } from "react-native";
-import { Settings, RefreshCw, ChevronLeft } from "lucide-react-native";
+import {
+  Settings,
+  RefreshCw,
+  ChevronLeft,
+  Info,
+} from "lucide-react-native";
 import { useNavigation } from "@react-navigation/native";
 import useMusicStore from "../store/useMusicStore";
 import useThemedStyles from "../theme/useThemedStyles";
@@ -52,6 +57,7 @@ export default function LibraryLayout({
           )}
         </View>
 
+        {/* Refresh music */}
         {showRefresh && (
           <Pressable
             onPress={loadSongs}
@@ -70,6 +76,20 @@ export default function LibraryLayout({
           </Pressable>
         )}
 
+        {/* App information */}
+        <Pressable
+          onPress={() => navigation.navigate("About")}
+          style={styles.iconButton}
+          accessibilityRole="button"
+          accessibilityLabel="App information"
+        >
+          <Info
+            size={24}
+            color={colors.primary}
+          />
+        </Pressable>
+
+        {/* Settings */}
         <Pressable
           onPress={() => navigation.navigate("Settings")}
           style={styles.iconButton}
@@ -108,6 +128,7 @@ const createStyles = (colors) =>
 
     headerText: {
       flex: 1,
+      minWidth: 0,
     },
 
     heading: {

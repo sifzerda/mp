@@ -1,7 +1,5 @@
 // src/screens/SettingsScreen.jsx
 
-// src/screens/SettingsScreen.jsx
-
 import { useMemo } from "react";
 
 import {
@@ -27,12 +25,9 @@ import {
 
 import useSettingsStore from "../store/useSettingsStore";
 import useMusicStore from "../store/useMusicStore";
-
 import useTheme from "../theme/useTheme";
 import { ACCENT_PRESETS } from "../theme/colors";
-
 import ThemePreview from "../components/ThemePreview";
-import AboutApp from "../components/AboutApp";
 
 const THEMES = [
   { value: "light", label: "Light", icon: Sun },
@@ -73,10 +68,7 @@ export default function SettingsScreen({ navigation }) {
 
               if (error) throw new Error(error);
             } catch (error) {
-              Alert.alert(
-                "Restore failed",
-                error?.message || "Unable to restore songs."
-              );
+              Alert.alert("Restore failed", error?.message || "Unable to restore songs.");
             }
           },
         },
@@ -319,8 +311,6 @@ export default function SettingsScreen({ navigation }) {
       <Text style={styles.footer}>
         Your preferences are saved automatically.
       </Text>
-
-      <AboutApp />
 
     </ScrollView>
   );

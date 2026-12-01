@@ -116,14 +116,10 @@ const ABOUT_ROWS = [
 /* -------------------- ABOUT APP -------------------- */
 
 function AboutApp() {
-    const { colors, styles } =
-        useThemedStyles(createStyles);
+    const { colors, styles } = useThemedStyles(createStyles);
 
     return (
         <View style={styles.container}>
-            <Text style={styles.sectionTitle}>
-                ABOUT
-            </Text>
 
             <View style={styles.panel}>
                 {/* APP INFORMATION */}

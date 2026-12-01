@@ -294,7 +294,7 @@ const useMusicStore = create(
           getSongKey(song)
         );
       },
-    })
+    }),
 
     {
       name: "music-player-library",

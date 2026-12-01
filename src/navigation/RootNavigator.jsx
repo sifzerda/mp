@@ -19,7 +19,7 @@ import LibraryNavigator from "./LibraryNavigator";
 import NowPlayingScreen from "../screens/NowPlayingScreen";
 import QueueScreen from "../screens/QueueScreen";
 import SettingsScreen from "../screens/SettingsScreen";
-
+import AboutScreen from "../screens/AboutScreen";
 import useTheme from "../theme/useTheme";
 
 const Stack = createNativeStackNavigator();
@@ -62,28 +62,13 @@ export default function RootNavigator() {
           },
         }}
       >
-        <Stack.Screen
-          name="Library"
-          component={LibraryNavigator}
-        />
 
-        <Stack.Screen
-          name="NowPlaying"
-          component={NowPlayingScreen}
-          options={{
-            animation: "slide_from_bottom",
-          }}
-        />
+        <Stack.Screen name="Library" component={LibraryNavigator} />
+        <Stack.Screen name="NowPlaying" component={NowPlayingScreen} options={{ animation: "slide_from_bottom" }} />
+        <Stack.Screen name="Queue" component={QueueScreen} />
+        <Stack.Screen name="Settings" component={SettingsScreen} />
+        <Stack.Screen name="About" component={AboutScreen} options={{ headerShown: false }} />
 
-        <Stack.Screen
-          name="Queue"
-          component={QueueScreen}
-        />
-
-        <Stack.Screen
-          name="Settings"
-          component={SettingsScreen}
-        />
       </Stack.Navigator>
     </NavigationContainer>
   );

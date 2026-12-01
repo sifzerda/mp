@@ -11,7 +11,7 @@ import {
   StatusBar,
   AppState,
 } from "react-native";
-
+import { APP_INFO } from "./src/components/appInfo";
 import {
   SafeAreaProvider,
   SafeAreaView,
