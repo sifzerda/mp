@@ -1,19 +1,9 @@
 // src/navigation/RootNavigator.jsx
 
 import { useMemo } from "react";
-
-import {
-  NavigationContainer,
-  DarkTheme,
-  DefaultTheme,
-} from "@react-navigation/native";
-import {
-  navigationRef,
-  flushPendingNavigation,
-} from "./navigationRef";
-import {
-  createNativeStackNavigator,
-} from "@react-navigation/native-stack";
+import { NavigationContainer, DarkTheme, DefaultTheme } from "@react-navigation/native";
+import { navigationRef, flushPendingNavigation } from "./navigationRef";
+import { createNativeStackNavigator } from "@react-navigation/native-stack";
 
 import LibraryNavigator from "./LibraryNavigator";
 import NowPlayingScreen from "../screens/NowPlayingScreen";
@@ -28,9 +18,7 @@ export default function RootNavigator() {
   const colors = useTheme();
 
   const theme = useMemo(() => {
-    const base = colors.isDark
-      ? DarkTheme
-      : DefaultTheme;
+    const base = colors.isDark ? DarkTheme : DefaultTheme;
 
     return {
       ...base,

@@ -2,7 +2,7 @@
   "expo": {
     "name": "Music Player",
     "slug": "android-music-player",
-    "version": "1.0.3",
+    "version": "1.0.5",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#121212",
@@ -13,7 +13,7 @@
       "resizeMode": "contain"
     },
     "android": {
-      "versionCode": 4,
+      "versionCode": 6,
       "package": "com.example.androidmusicplayer",
       "backgroundColor": "#121212",
       "adaptiveIcon": {

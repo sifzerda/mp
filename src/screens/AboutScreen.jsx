@@ -2,7 +2,6 @@
 
 import { memo } from "react";
 import {
-    View,
     Text,
     ScrollView,
     Pressable,
