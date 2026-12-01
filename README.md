@@ -2,7 +2,9 @@
 
 ## Releases
 
-- [v1.0.3](https://github.com/USERNAME/REPOSITORY/releases/latest/download/MusicPlayer.apk): added audio file library importation, changed default bg to match custom styles
+- v1.0.5: fixed splash screen crash 
+- v1.0.4: created new splash screen, added shared file deletion/removal
+- v1.0.3: added audio file library importation, changed default bg to match custom styles
 - v1.02: added album art from uri, metadata extraction and normalization
 - v1.01: initial app
 
@@ -149,51 +151,3 @@ Distributed under the MIT License. See LICENSE.txt for more information.
 ## Project status
 
 This project is complete.
-
-
-
-
-
-
-Choose a tagv1.0.4
-
-
-
-Release titleMusic Player v1.0.4 – Library & Playlist Management
-
-
-
-Attach release assetmusic-player-v1.0.4.apk
-From your Downloads folder
-
-
-## Music Player v1.0.4
-
-### New features
-
-- Remove songs from playlists through the three-dot menu.
-- Remove songs from the playback queue.
-- Hide songs from the music library without deleting their files.
-- Permanently delete audio files from the device.
-- Search and manage hidden songs through Settings.
-- Restore individual hidden songs.
-- Restore all hidden songs.
-- Manage the currently playing song through the playback queue.
-- Automatically clean up missing playlist entries.
-
-### Improvements
-
-- Consistent three-dot song menus throughout the application.
-- Persistent hidden song preferences.
-- Automatic playlist and queue cleanup following permanent deletion.
-- Two-scan verification before removing missing playlist entries.
-- Protection against accidental removal of hidden songs from playlists.
-- Protection against empty library scans and permission failures.
-- Improved library hydration and error handling.
-- No additional dependencies.
-
-### Installation
-
-Download the attached APK and install it on your Android device.
-
-Existing users can update their installation without uninstalling the previous version, retaining their saved playlists and preferences.
