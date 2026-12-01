@@ -25,7 +25,7 @@
 
 ## Description
 
-A lightweight music player app for android devices, prioritising stability, small size and low battery usage.
+A lightweight music player app for android devices.
 
 Features:
 
