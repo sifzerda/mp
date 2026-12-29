@@ -16,7 +16,6 @@ const Stack = createNativeStackNavigator();
 
 export default function RootNavigator() {
   const colors = useTheme();
-
   const theme = useMemo(() => {
     const base = colors.isDark ? DarkTheme : DefaultTheme;
 
@@ -35,11 +34,7 @@ export default function RootNavigator() {
   }, [colors]);
 
   return (
-    <NavigationContainer
-      ref={navigationRef}
-      theme={theme}
-      onReady={flushPendingNavigation}
-    >
+    <NavigationContainer ref={navigationRef} theme={theme} onReady={flushPendingNavigation}>
       <Stack.Navigator
         initialRouteName="Library"
         screenOptions={{
