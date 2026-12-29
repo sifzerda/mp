@@ -1,37 +1,28 @@
 // src/services/playbackService.js
 
 import TrackPlayer, { Event } from "react-native-track-player";
+import { serializePlayback, skipNext, skipPrevious } from "./playbackTransport";
 
 const safely = (action) => async (event) => {
   try {
-    await action(event);
+    await serializePlayback(() => action(event));
   } catch (error) {
-    console.warn("Remote playback:", error?.message);
+    console.warn("Remote playback:", error?.code || "command-failed");
   }
 };
 
 export default async function playbackService() {
+  // The background service already has a native player. Do not initialize
+  // it again here; share the same serialization queue as the foreground.
   TrackPlayer.addEventListener(Event.RemotePlay, safely(() => TrackPlayer.play()));
   TrackPlayer.addEventListener(Event.RemotePause, safely(() => TrackPlayer.pause()));
-  TrackPlayer.addEventListener(Event.RemoteNext, safely(async () => {
-      try {
-        await TrackPlayer.skipToNext();
-      } catch {
-        // End of queue.
-      }
-    })
-  );
-
-  TrackPlayer.addEventListener(
-    Event.RemotePrevious,
-    safely(async () => {
-      try {
-        await TrackPlayer.skipToPrevious();
-      } catch {
-        await TrackPlayer.seekTo(0);
-      }
-    })
-  );
-
+  TrackPlayer.addEventListener(Event.RemoteNext, safely(() => skipNext(TrackPlayer)));
+  TrackPlayer.addEventListener(Event.RemotePrevious, safely(() => skipPrevious(TrackPlayer)));
   TrackPlayer.addEventListener(Event.RemoteSeek, safely(({ position }) => TrackPlayer.seekTo(position)));
+
+  // Keep native error codes visible for troubleshooting without logging
+  // song names, file paths or other library metadata.
+  TrackPlayer.addEventListener(Event.PlaybackError, ({ code }) => {
+    console.warn("Native playback error:", code);
+  });
 }

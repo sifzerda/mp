@@ -4,13 +4,13 @@ import TrackPlayer, { RepeatMode, Capability, AppKilledPlaybackBehavior, State }
 import useSettingsStore from "../store/useSettingsStore";
 import { NativeModules, Platform } from "react-native";
 import usePlaybackStore from "../store/usePlaybackStore";
+import { serializePlayback, waitForPlaybackOperations, skipNext, skipPrevious } from "./playbackTransport";
 
 const REPEAT_MODES = Object.freeze(["off", "all", "one"]);
 const NATIVE_REPEAT_MODES = Object.freeze({ off: RepeatMode.Off, all: RepeatMode.Queue, one: RepeatMode.Track });
 
 let queueId = 0;
 let setupPromise = null;
-let playbackOperation = Promise.resolve();
 
 /* -------------------- HELPERS -------------------- */
 
@@ -105,13 +105,10 @@ function isUpcomingTrack(index, activeIndex) {
 /* -------------------- SERIALIZATION -------------------- */
 
 function runOperation(operation) {
-  const result = playbackOperation.then(async () => {
+  return serializePlayback(async () => {
     await initializePlayer();
     return operation();
   });
-
-  playbackOperation = result.catch(() => { });
-  return result;
 }
 
 function notifyQueueChanged() {
@@ -268,30 +265,11 @@ export function togglePlayback() {
 }
 
 export function nextTrack() {
-  return runOperation(async () => {
-    const index = await TrackPlayer.getActiveTrackIndex();
-    if (index == null) return;
-
-    const next = await TrackPlayer.getTrack(index + 1);
-    if (next == null) return;
-    await TrackPlayer.skipToNext();
-  });
+  return runOperation(() => skipNext(TrackPlayer));
 }
 
 export function previousTrack() {
-  return runOperation(async () => {
-    const index = await TrackPlayer.getActiveTrackIndex();
-    if (index == null) return;
-
-    const { position } = await TrackPlayer.getProgress();
-
-    if (position > 3 || index === 0) {
-      await TrackPlayer.seekTo(0);
-      return;
-    }
-
-    await TrackPlayer.skipToPrevious();
-  });
+  return runOperation(() => skipPrevious(TrackPlayer));
 }
 
 export function seekTo(position, expectedTrackId) {
@@ -363,7 +341,7 @@ export function cycleRepeat() {
 
 export async function getPlaybackQueue() {
   await initializePlayer();
-  await playbackOperation;
+  await waitForPlaybackOperations();
 
   const [tracks, activeIndex] = await Promise.all([
     TrackPlayer.getQueue(),
@@ -570,7 +548,7 @@ export function playQueuedTrack(index, expectedTrackId) {
       throw new Error("The playback queue has changed");
     }
 
-    await TrackPlayer.skip(index);
+    await TrackPlayer.skip(index, 0);
     await TrackPlayer.play();
   });
 }
