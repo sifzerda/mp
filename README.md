@@ -2,6 +2,10 @@
 
 ## Releases
 
+Download the latest release v1.1.0 [here](https://github.com/sifzerda/mp/releases/latest)
+
+Previous versions:
+
 - v1.0.5: fixed splash screen crash 
 - v1.0.4: created new splash screen, added shared file deletion/removal
 - v1.0.3: added audio file library importation, changed default bg to match custom styles
