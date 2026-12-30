@@ -140,6 +140,12 @@ AsyncFunction("importAudioFile") { uri: String -> val context = requireNotNull(a
   extractMetadata(context, uri)
 }
 
+    AsyncFunction("getMetadataBatch") { uris: List<String> ->
+      require(uris.size <= 32) { "Metadata batch too large" }
+      val context = requireNotNull(appContext.reactContext)
+      uris.map { uri -> runCatching { extractMetadata(context, uri) }.getOrNull() }
+    }
+
  AsyncFunction("getMusicFolders") {
       val context = requireNotNull(appContext.reactContext)
       getMusicFolders(context)
