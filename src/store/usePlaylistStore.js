@@ -5,10 +5,14 @@ import { readJSON, writeJSON } from "../services/storageService";
 import { createPlaylistIndex, normalizeSongIds, playlistContainsSong, isValidReorder, sameOrder } from "../utils/musicUtils";
 
 const STORAGE_KEY = "music-player-playlists-v1";
+const BACKUP_KEY = STORAGE_KEY + "-backup";
+const valid = value => Array.isArray(value) && value.every(item => item && typeof item.id === "string" && typeof item.name === "string" && Array.isArray(item.songIds));
 
 let loadPromise = null;
 
 const usePlaylistStore = create((set, get) => {
+  let durable = [];
+  let persisted = Promise.resolve();
   async function commitPlaylists(playlists) {
     if (playlists === get().playlists) return;
 
@@ -18,13 +22,19 @@ const usePlaylistStore = create((set, get) => {
       error: null,
     });
 
-    try {
-      await writeJSON(STORAGE_KEY, playlists);
-    } catch (error) {
-      set({ error: error.message });
-
-      throw error;
-    }
+    const task = persisted.then(async () => {
+      try {
+        await writeJSON(BACKUP_KEY, durable);
+        await writeJSON(STORAGE_KEY, playlists);
+        durable = playlists;
+      } catch (error) {
+        if (get().playlists === playlists) set({ playlists: durable, playlistsById: createPlaylistIndex(durable) });
+        set({ error: error.message });
+        throw error;
+      }
+    });
+    persisted = task.catch(() => {});
+    return task;
   }
 
   function updatePlaylist(id, updater) {
@@ -51,12 +61,15 @@ const usePlaylistStore = create((set, get) => {
 
       loadPromise = (async () => {
         try {
-          const saved = await readJSON(STORAGE_KEY, []);
-
-          if (
-            !Array.isArray(saved) || saved.some((item) => !item || typeof item.id !== "string" || typeof item.name !== "string" || !Array.isArray(item.songIds))
-          ) {
-            throw new Error("Invalid playlist data.");
+          let saved;
+          try {
+            saved = await readJSON(STORAGE_KEY, []);
+            if (!valid(saved)) throw new Error("Invalid playlist data.");
+          } catch (error) {
+            const backup = await readJSON(BACKUP_KEY, null);
+            if (!valid(backup)) throw error;
+            saved = backup;
+            await writeJSON(STORAGE_KEY, backup);
           }
 
           const playlists = saved.map((playlist) => ({
@@ -64,6 +77,7 @@ const usePlaylistStore = create((set, get) => {
             songIds: normalizeSongIds(playlist.songIds),
           }));
 
+          durable = playlists;
           set({
             playlists,
             playlistsById: createPlaylistIndex(playlists),
