@@ -5,6 +5,7 @@ import { persist, createJSONStorage } from "zustand/middleware";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import usePlaylistStore from "./usePlaylistStore";
 import { getLocalSongs, requestMusicPermission } from "../services/musicLibrary";
+import { loadLibrarySnapshot, saveLibrarySnapshot } from "../services/librarySnapshot";
 import { getLibraryIndex } from "../utils/musicUtils";
 
 /* -------------------- HELPERS -------------------- */
@@ -160,6 +161,15 @@ const useMusicStore = create(
               return;
             }
 
+            // Never expose cached music before the OS permission check.
+            if (get().songs.length === 0) {
+              const cached = await loadLibrarySnapshot();
+              if (cached?.length) {
+                const visible = filterHiddenSongs(cached, get().hiddenSongKeys);
+                set({ songs: visible, libraryIndex: getLibraryIndex(visible), permissionGranted: true });
+              }
+            }
+
             const {
               songs: incoming,
               assetIds,
@@ -184,6 +194,7 @@ const useMusicStore = create(
               });
             }
 
+            await saveLibrarySnapshot(incoming);
             await cleanupMissingPlaylistEntries(assetIds);
 
           } catch (error) {
