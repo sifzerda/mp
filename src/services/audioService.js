@@ -1,6 +1,6 @@
 // src/services/audioService.js
 
-import TrackPlayer, { RepeatMode, Capability, AppKilledPlaybackBehavior, State } from "react-native-track-player";
+import TrackPlayer, { RepeatMode, Capability, AppKilledPlaybackBehavior } from "react-native-track-player";
 import useSettingsStore from "../store/useSettingsStore";
 import { NativeModules, Platform } from "react-native";
 import usePlaybackStore from "../store/usePlaybackStore";
@@ -11,6 +11,7 @@ const NATIVE_REPEAT_MODES = Object.freeze({ off: RepeatMode.Off, all: RepeatMode
 
 let queueId = 0;
 let setupPromise = null;
+let nativeReady = false;
 
 /* -------------------- HELPERS -------------------- */
 
@@ -133,13 +134,16 @@ async function initialize() {
     await useSettingsStore.persist.rehydrate();
   }
 
-  await TrackPlayer.setupPlayer({
-    autoHandleInterruptions: true,
-    pauseOnDisconnect:
-      useSettingsStore.getState().pauseOnDisconnect,
-  });
+  if (!nativeReady) {
+    try {
+      await TrackPlayer.setupPlayer({ autoHandleInterruptions: true, pauseOnDisconnect: useSettingsStore.getState().pauseOnDisconnect });
+    } catch (error) {
+      if (error?.code !== "player_already_initialized") throw error;
+    }
+    nativeReady = true;
+  }
 
-  if (Platform.OS === "android") {
+  if (Platform.OS === "android" && typeof NativeModules.TrackPlayerModule?.setPauseOnDisconnect === "function") {
     await NativeModules.TrackPlayerModule.setPauseOnDisconnect(
       useSettingsStore.getState().pauseOnDisconnect
     );
@@ -196,10 +200,10 @@ async function replaceQueuePreservingPlayback(tracks, currentId) {
 
   const [progress, playback] = await Promise.all([
     TrackPlayer.getProgress(),
-    TrackPlayer.getPlaybackState(),
+    TrackPlayer.getPlayWhenReady(),
   ]);
 
-  const wasPlaying = playback.state === State.Playing;
+  const wasPlaying = playback;
 
   await TrackPlayer.setQueue(tracks);
   await TrackPlayer.skip(newIndex);
@@ -239,7 +243,7 @@ export function playSong(song, songs = [song]) {
       await TrackPlayer.setQueue(tracks);
 
       if (selectedIndex !== 0) {
-        await TrackPlayer.skip(selectedIndex);
+        await TrackPlayer.skip(selectedIndex, 0);
       }
     }
 
@@ -254,9 +258,9 @@ export function playSong(song, songs = [song]) {
 
 export function togglePlayback() {
   return runOperation(async () => {
-    const { state } = await TrackPlayer.getPlaybackState();
+    const playing = await TrackPlayer.getPlayWhenReady();
 
-    if (state === State.Playing) {
+    if (playing) {
       await TrackPlayer.pause();
     } else {
       await TrackPlayer.play();
@@ -460,8 +464,7 @@ export function removeSongFromPlaybackQueue(song) {
 
         await TrackPlayer.remove(indexes);
       } else {
-        const playback = await TrackPlayer.getPlaybackState();
-        const wasPlaying = playback.state === State.Playing;
+        const wasPlaying = await TrackPlayer.getPlayWhenReady();
 
         const nextTrack =
           queue
@@ -474,7 +477,7 @@ export function removeSongFromPlaybackQueue(song) {
         );
 
         await TrackPlayer.setQueue(remaining);
-        await TrackPlayer.skip(nextIndex);
+        await TrackPlayer.skip(nextIndex, 0);
 
         if (wasPlaying) {
           await TrackPlayer.play();

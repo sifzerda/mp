@@ -8,7 +8,7 @@ import { NativeModules, Platform } from "react-native";
 const DEFAULT_SETTINGS = { theme: "dark", accent: "#00d9ff", pauseOnDisconnect: true };
 
 async function syncPauseOnDisconnect(enabled) {
-  if (Platform.OS !== "android") return;
+  if (Platform.OS !== "android" || typeof NativeModules.TrackPlayerModule?.setPauseOnDisconnect !== "function") return;
 
   try {
     await NativeModules.TrackPlayerModule.setPauseOnDisconnect(enabled);

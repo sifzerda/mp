@@ -5,7 +5,7 @@ import MusicArtwork from "../../modules/music-artwork";
 
 const MAX_CACHE_ENTRIES = 1500;
 const MAX_CONCURRENT_REQUESTS = 3;
-const CACHE_TTL = 5 * 60 * 1000;
+const CACHE_TTL = 30 * 60 * 1000;
 const NEGATIVE_CACHE_TTL = 5 * 60 * 1000;
 
 const SIZE_BUCKETS = [
@@ -93,8 +93,9 @@ function processQueue() {
     activeRequests < MAX_CONCURRENT_REQUESTS &&
     requestQueue.length > 0
   ) {
-    const { task, resolve, reject } =
-      requestQueue.shift();
+    requestQueue.sort((a, b) => b.priority - a.priority);
+    const { task, resolve, reject, needed } = requestQueue.shift();
+    if (!needed()) { resolve(null); continue; }
 
     activeRequests++;
 
@@ -109,10 +110,12 @@ function processQueue() {
   }
 }
 
-function scheduleRequest(task) {
+function scheduleRequest(task, priority, needed) {
   return new Promise((resolve, reject) => {
     requestQueue.push({
       task,
+      priority,
+      needed,
       resolve,
       reject,
     });
@@ -124,7 +127,8 @@ function scheduleRequest(task) {
 export async function getSongArtwork(
   songUri,
   size = 256,
-  version = ""
+  version = "",
+  { priority = size >= 512 ? 10 : 0, signal } = {}
 ) {
   if (!songUri) return null;
 
@@ -144,21 +148,27 @@ export async function getSongArtwork(
     return cached;
   }
 
+  if (signal?.aborted) return null;
   if (pendingRequests.has(key)) {
-    return pendingRequests.get(key);
+    const pending = pendingRequests.get(key);
+    pending.signals.push(signal);
+    return pending.promise;
   }
+
+  const signals = [signal];
+  const needed = () => signals.some(item => !item?.aborted);
 
   const request = scheduleRequest(() =>
     MusicArtwork.getArtwork(
       songUri,
       size,
       version
-    )
+    ), priority, needed
   )
     .then((uri) => {
       const artwork = uri || null;
 
-      writeCache(key, artwork);
+      if (needed()) writeCache(key, artwork);
 
       return artwork;
     })
@@ -169,7 +179,7 @@ export async function getSongArtwork(
       pendingRequests.delete(key);
     });
 
-  pendingRequests.set(key, request);
+  pendingRequests.set(key, { promise: request, signals });
 
   return request;
 }
@@ -194,7 +204,7 @@ export async function clearArtworkCache({
   clearingPromise = Promise.resolve()
     .then(async () => {
       await Promise.allSettled(
-        [...pendingRequests.values()]
+        [...pendingRequests.values()].map(entry => entry.promise)
       );
 
       artworkCache.clear();
