@@ -10,7 +10,7 @@ import useThemedStyles from "../theme/useThemedStyles";
 /* -------------------- ARTWORK LOADING -------------------- */
 
 function useSongArtwork(song, displaySize = 52) {
-  
+
   const uri = song?.uri || song?.url || null;
   const size = getArtworkSize(displaySize);
   const version = String(song?.modificationTime ?? song?.modifiedAt ?? "");
@@ -21,10 +21,11 @@ function useSongArtwork(song, displaySize = 52) {
 
   useEffect(() => {
     let active = true;
+    const controller = new AbortController();
 
     if (!uri) return;
 
-    getSongArtwork(uri, size, version).then(
+    getSongArtwork(uri, size, version, { signal: controller.signal, priority: displaySize >= 200 ? 10 : 0 }).then(
       (artwork) => {
         if (active) {
           setResult({
@@ -37,21 +38,23 @@ function useSongArtwork(song, displaySize = 52) {
 
     return () => {
       active = false;
+      controller.abort();
     };
-  }, [uri, size, version, key, retry]);
+  }, [uri, size, version, key, retry, displaySize]);
 
   const artwork = result?.key === key ? result.artwork : peekSongArtwork(uri, size, version) ?? null;
 
-  const handleError = useCallback(() => {
-    invalidateSongArtwork(uri, size, version);
+  const handleError = useCallback(async () => {
 
     setResult({
       key,
       artwork: null,
     });
 
+    if (retry) return;
+    await invalidateSongArtwork(uri, size, version);
     setRetryKey(key);
-  }, [uri, size, version, key]);
+  }, [uri, size, version, key, retry]);
 
   return {
     artwork,

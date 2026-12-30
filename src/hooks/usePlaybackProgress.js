@@ -8,6 +8,9 @@ import TrackPlayer, {
   State,
 } from "react-native-track-player";
 
+import { createProgressReader } from "../services/playbackProgressReader";
+const readProgress = createProgressReader(() => TrackPlayer.getProgress());
+
 const INITIAL_PROGRESS = {
   position: 0,
   duration: 0,
@@ -56,7 +59,7 @@ export default function usePlaybackProgress({
     }
 
     const promise = Promise.resolve()
-      .then(() => TrackPlayer.getProgress())
+      .then(() => readProgress(trackId))
       .then(({ position, duration }) => {
         if (generation.current !== currentGeneration) {
           return null;
@@ -90,7 +93,7 @@ export default function usePlaybackProgress({
     };
 
     return promise;
-  }, [enabled, foreground]);
+  }, [enabled, foreground, trackId]);
 
   useEffect(() => {
     setProgress(INITIAL_PROGRESS);

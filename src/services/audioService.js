@@ -1,9 +1,11 @@
 // src/services/audioService.js
 
-import TrackPlayer, { RepeatMode, Capability, AppKilledPlaybackBehavior, State } from "react-native-track-player";
+import TrackPlayer, { RepeatMode, Capability, AppKilledPlaybackBehavior } from "react-native-track-player";
 import useSettingsStore from "../store/useSettingsStore";
 import { NativeModules, Platform } from "react-native";
 import usePlaybackStore from "../store/usePlaybackStore";
+import { savePlaybackSession, restorePlaybackSession } from "./playbackSession";
+import { orderUpcoming, reconcileOriginalQueue, reorderUpcoming } from "./queueOrdering";
 import { serializePlayback, waitForPlaybackOperations, skipNext, skipPrevious } from "./playbackTransport";
 
 const REPEAT_MODES = Object.freeze(["off", "all", "one"]);
@@ -11,6 +13,7 @@ const NATIVE_REPEAT_MODES = Object.freeze({ off: RepeatMode.Off, all: RepeatMode
 
 let queueId = 0;
 let setupPromise = null;
+let nativeReady = false;
 
 /* -------------------- HELPERS -------------------- */
 
@@ -107,7 +110,9 @@ function isUpcomingTrack(index, activeIndex) {
 function runOperation(operation) {
   return serializePlayback(async () => {
     await initializePlayer();
-    return operation();
+    const result = await operation();
+    await savePlaybackSession(true);
+    return result;
   });
 }
 
@@ -133,13 +138,16 @@ async function initialize() {
     await useSettingsStore.persist.rehydrate();
   }
 
-  await TrackPlayer.setupPlayer({
-    autoHandleInterruptions: true,
-    pauseOnDisconnect:
-      useSettingsStore.getState().pauseOnDisconnect,
-  });
+  if (!nativeReady) {
+    try {
+      await TrackPlayer.setupPlayer({ autoHandleInterruptions: true, pauseOnDisconnect: useSettingsStore.getState().pauseOnDisconnect });
+    } catch (error) {
+      if (error?.code !== "player_already_initialized") throw error;
+    }
+    nativeReady = true;
+  }
 
-  if (Platform.OS === "android") {
+  if (Platform.OS === "android" && typeof NativeModules.TrackPlayerModule?.setPauseOnDisconnect === "function") {
     await NativeModules.TrackPlayerModule.setPauseOnDisconnect(
       useSettingsStore.getState().pauseOnDisconnect
     );
@@ -181,35 +189,10 @@ async function syncEditedQueue() {
   try {
     const queue = await TrackPlayer.getQueue();
 
-    getStore().setOriginalQueue(queue);
+    const store = getStore();
+    store.setOriginalQueue(store.shuffle ? reconcileOriginalQueue(store.originalQueue, queue) : queue);
   } finally {
     notifyQueueChanged();
-  }
-}
-
-async function replaceQueuePreservingPlayback(tracks, currentId) {
-  const newIndex = tracks.findIndex((track) => track.id === currentId);
-
-  if (newIndex < 0) {
-    throw new Error("Current song missing from queue");
-  }
-
-  const [progress, playback] = await Promise.all([
-    TrackPlayer.getProgress(),
-    TrackPlayer.getPlaybackState(),
-  ]);
-
-  const wasPlaying = playback.state === State.Playing;
-
-  await TrackPlayer.setQueue(tracks);
-  await TrackPlayer.skip(newIndex);
-
-  await TrackPlayer.seekTo(Math.max(0, progress.position || 0));
-
-  if (wasPlaying) {
-    await TrackPlayer.play();
-  } else {
-    await TrackPlayer.pause();
   }
 }
 
@@ -239,7 +222,7 @@ export function playSong(song, songs = [song]) {
       await TrackPlayer.setQueue(tracks);
 
       if (selectedIndex !== 0) {
-        await TrackPlayer.skip(selectedIndex);
+        await TrackPlayer.skip(selectedIndex, 0);
       }
     }
 
@@ -254,9 +237,9 @@ export function playSong(song, songs = [song]) {
 
 export function togglePlayback() {
   return runOperation(async () => {
-    const { state } = await TrackPlayer.getPlaybackState();
+    const playing = await TrackPlayer.getPlayWhenReady();
 
-    if (state === State.Playing) {
+    if (playing) {
       await TrackPlayer.pause();
     } else {
       await TrackPlayer.play();
@@ -302,24 +285,13 @@ export function toggleShuffle() {
     const [queue, index] = await Promise.all([TrackPlayer.getQueue(), TrackPlayer.getActiveTrackIndex()]);
 
     if (queue.length > 1 && index != null) {
-      const current = queue[index];
-
-      if (enabled) {
-        store.setOriginalQueue(queue);
-
-        const history = queue.slice(0, index + 1);
-        const upcoming = shuffleTracks(queue.slice(index + 1));
-
-        await replaceQueuePreservingPlayback([...history, ...upcoming], current.id);
-      } else {
-        const original = store.originalQueue;
-
-        if (original.length > 0) {
-          await replaceQueuePreservingPlayback(original, current.id);
-        }
+      if (enabled) store.setOriginalQueue(queue);
+      const upcoming = enabled ? shuffleTracks(queue.slice(index + 1)) : orderUpcoming(queue, index, store.originalQueue);
+      try {
+        await reorderUpcoming(TrackPlayer, index, upcoming);
+      } finally {
+        notifyQueueChanged();
       }
-
-      notifyQueueChanged();
     }
 
     store.setShuffle(enabled);
@@ -378,6 +350,13 @@ export function playSongNext(song) {
       await TrackPlayer.add(track, activeIndex + 1);
     }
 
+    if (getStore().shuffle) {
+      const current = await TrackPlayer.getTrack(activeIndex ?? 0);
+      const original = [...getStore().originalQueue];
+      const at = original.findIndex(item => item.id === current?.id);
+      original.splice(at < 0 ? original.length : at + 1, 0, track);
+      getStore().setOriginalQueue(original);
+    }
     await syncEditedQueue();
   });
 }
@@ -460,8 +439,7 @@ export function removeSongFromPlaybackQueue(song) {
 
         await TrackPlayer.remove(indexes);
       } else {
-        const playback = await TrackPlayer.getPlaybackState();
-        const wasPlaying = playback.state === State.Playing;
+        const wasPlaying = await TrackPlayer.getPlayWhenReady();
 
         const nextTrack =
           queue
@@ -474,7 +452,7 @@ export function removeSongFromPlaybackQueue(song) {
         );
 
         await TrackPlayer.setQueue(remaining);
-        await TrackPlayer.skip(nextIndex);
+        await TrackPlayer.skip(nextIndex, 0);
 
         if (wasPlaying) {
           await TrackPlayer.play();
@@ -565,5 +543,12 @@ export function setPlaybackSpeed(speed) {
     if (rate === getStore().speed) return;
     await TrackPlayer.setRate(rate);
     getStore().setSpeed(rate);
+  });
+}
+// Called after a successful permitted library scan; serialized against user commands.
+export function restoreSavedPlayback(songsById) {
+  return serializePlayback(async () => {
+    await initializePlayer();
+    await restorePlaybackSession(songsById, normalizeSong, NATIVE_REPEAT_MODES);
   });
 }

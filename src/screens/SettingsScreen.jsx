@@ -39,6 +39,8 @@ export default function SettingsScreen({ navigation }) {
   const theme = useSettingsStore((s) => s.theme);
   const accent = useSettingsStore((s) => s.accent);
   const pauseOnDisconnect = useSettingsStore((s) => s.pauseOnDisconnect);
+  const restorePlayback = useSettingsStore(s => s.restorePlayback);
+  const setRestorePlayback = useSettingsStore(s => s.setRestorePlayback);
   const setTheme = useSettingsStore((s) => s.setTheme);
   const setAccent = useSettingsStore((s) => s.setAccent);
   const setPauseOnDisconnect = useSettingsStore((s) => s.setPauseOnDisconnect);
@@ -228,6 +230,17 @@ export default function SettingsScreen({ navigation }) {
             thumbColor="#ffffff"
             accessibilityLabel="Pause on headphone disconnect"
           />
+        </View>
+      </View>
+
+      <View style={styles.panel}>
+        <View style={styles.settingRow}>
+          <View style={styles.settingIcon}><RotateCcw size={24} color={colors.primary} /></View>
+          <View style={styles.settingInfo}>
+            <Text style={styles.settingTitle}>Restore playback session</Text>
+            <Text style={styles.settingDescription}>Restore your queue and position without automatically playing.</Text>
+          </View>
+          <Switch value={restorePlayback} onValueChange={setRestorePlayback} accessibilityLabel="Restore playback session" />
         </View>
       </View>
 

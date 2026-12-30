@@ -2,7 +2,7 @@
 
 // receives external file URI, metadata, pass the song to the playback service
 
-import MusicArtwork from "music-artwork";
+import MusicArtwork from "../../modules/music-artwork";
 
 import { playSong } from "./audioService";
 import useMusicStore from "../store/useMusicStore";

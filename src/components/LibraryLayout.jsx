@@ -4,6 +4,7 @@ import { View, Text, Pressable, StyleSheet } from "react-native";
 import {
   Settings,
   RefreshCw,
+  X,
   ChevronLeft,
   Info,
 } from "lucide-react-native";
@@ -22,6 +23,8 @@ export default function LibraryLayout({
   const { colors, styles } = useThemedStyles(createStyles);
   const loadSongs = useMusicStore((s) => s.loadSongs);
   const loading = useMusicStore((s) => s.loading);
+  const scannedCount = useMusicStore(s => loading ? s.scannedCount : 0);
+  const cancelScan = useMusicStore(s => s.cancelScan);
 
   return (
     <View style={styles.container}>
@@ -52,7 +55,7 @@ export default function LibraryLayout({
 
           {!!subtitle && (
             <Text style={styles.subtitle}>
-              {subtitle}
+              {loading ? `Scanning… ${scannedCount} files checked` : subtitle}
             </Text>
           )}
         </View>
@@ -60,19 +63,12 @@ export default function LibraryLayout({
         {/* Refresh music */}
         {showRefresh && (
           <Pressable
-            onPress={loadSongs}
-            disabled={loading}
-            style={[
-              styles.iconButton,
-              loading && styles.disabled,
-            ]}
+            onPress={loading ? cancelScan : loadSongs}
+            style={styles.iconButton}
             accessibilityRole="button"
-            accessibilityLabel="Refresh music"
+            accessibilityLabel={loading ? "Cancel scan" : "Refresh music"}
           >
-            <RefreshCw
-              size={22}
-              color={colors.primary}
-            />
+            {loading ? <X size={22} color={colors.primary} /> : <RefreshCw size={22} color={colors.primary} />}
           </Pressable>
         )}
 

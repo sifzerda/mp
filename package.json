@@ -7,6 +7,14 @@
   "expo": {
     "autolinking": {
       "nativeModulesDir": "./modules"
+    },
+    "doctor": {
+      "reactNativeDirectoryCheck": {
+        "exclude": [
+          "music-artwork",
+          "react-native-track-player"
+        ]
+      }
     }
   },
   "scripts": {
@@ -14,7 +22,9 @@
     "android": "expo run:android",
     "postinstall": "patch-package",
     "ios": "expo run:ios",
-    "web": "expo start --web"
+    "web": "expo start --web",
+    "test": "node --test __tests__/*.test.mjs",
+    "verify": "npm test && npx expo-doctor"
   },
   "dependencies": {
     "@react-native-async-storage/async-storage": "2.2.0",
