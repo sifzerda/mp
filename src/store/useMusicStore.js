@@ -3,7 +3,6 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import usePlaylistStore from "./usePlaylistStore";
 import { getLocalSongs, requestMusicPermission } from "../services/musicLibrary";
 import { loadLibrarySnapshot, saveLibrarySnapshot } from "../services/librarySnapshot";
 import { getLibraryIndex } from "../utils/musicUtils";
@@ -58,10 +57,22 @@ function filterHiddenSongs(songs, hiddenSongKeys) {
 /* -------------------- INITIAL STATE -------------------- */
 
 const initialSongs = [];
+let lastPreferences;
+const preferenceStorage = {
+  getItem: key => AsyncStorage.getItem(key),
+  async setItem(key, value) {
+    if (value === lastPreferences) return;
+    const previous = lastPreferences;
+    lastPreferences = value;
+    try { await AsyncStorage.setItem(key, value); }
+    catch (error) { if (lastPreferences === value) lastPreferences = previous; throw error; }
+  },
+  removeItem: key => { lastPreferences = undefined; return AsyncStorage.removeItem(key); },
+};
 
 let loadPromise;
+let scanController;
 let hydrationPromise;
-let previousAssetIds = null;
 
 /* -------------------- HYDRATION -------------------- */
 
@@ -87,38 +98,8 @@ function waitForHydration() {
   return hydrationPromise;
 }
 
-/* -------------------- PLAYLIST CLEANUP -------------------- */
-
-async function cleanupMissingPlaylistEntries(assetIds) {
-  if (!(assetIds instanceof Set) || assetIds.size === 0) {
-    previousAssetIds = null;
-    return;
-  }
-
-  const confirmedAssetIds = previousAssetIds
-    ? new Set([
-        ...previousAssetIds,
-        ...assetIds,
-      ])
-    : null;
-
-  previousAssetIds = assetIds;
-
-  if (!confirmedAssetIds) return;
-
-  try {
-    const removedCount = await usePlaylistStore
-      .getState()
-      .cleanupMissingSongs(confirmedAssetIds);
-
-    if (__DEV__ && removedCount > 0) {
-      console.log(`[Music Library] Removed ${removedCount} missing playlist entries.`);
-    }
-  } catch (error) {
-    console.warn("Unable to clean missing playlist entries:", error?.message);
-  }
-}
-
+// Missing assets may live on an unmounted SD card. Keep playlist references
+// until the user explicitly removes/deletes the file.
 /* -------------------- STORE -------------------- */
 
 const useMusicStore = create(
@@ -130,6 +111,8 @@ const useMusicStore = create(
       hiddenSongKeys: [],
 
       loading: false,
+      scannedCount: 0,
+      cancelScan: () => scanController?.abort(),
       permissionGranted: null,
       error: null,
 
@@ -138,19 +121,21 @@ const useMusicStore = create(
       loadSongs: () => {
         if (loadPromise) return loadPromise;
 
+        scanController = new AbortController();
+        const signal = scanController.signal;
         loadPromise = (async () => {
           try {
             await waitForHydration();
 
             set({
               loading: true,
+              scannedCount: 0,
               error: null,
             });
 
             const granted = await requestMusicPermission();
 
             if (!granted) {
-              previousAssetIds = null;
 
               set({
                 songs: initialSongs,
@@ -170,13 +155,22 @@ const useMusicStore = create(
               }
             }
 
+            const progressive = get().songs.length === 0;
             const {
               songs: incoming,
-              assetIds,
             } = await getLocalSongs({
               includeAssetIds: true,
+              signal,
+              onPage: (partial, scannedCount) => {
+                if (signal.aborted) return;
+                if (progressive) {
+                  const visible = filterHiddenSongs([...partial].sort((a, b) => a.title.localeCompare(b.title)), get().hiddenSongKeys);
+                  set({ songs: visible, libraryIndex: getLibraryIndex(visible), scannedCount, permissionGranted: true });
+                } else set({ scannedCount });
+              },
             });
 
+            if (signal.aborted) return;
             const state = get();
 
             const visibleSongs = filterHiddenSongs(incoming, state.hiddenSongKeys);
@@ -195,10 +189,10 @@ const useMusicStore = create(
             }
 
             await saveLibrarySnapshot(incoming);
-            await cleanupMissingPlaylistEntries(assetIds);
+
 
           } catch (error) {
-            previousAssetIds = null;
+            if (error?.code === "SCAN_CANCELLED") return;
 
             if (useMusicStore.persist.hasHydrated()) {
               set({ error: error?.message || "Unable to load music" });
@@ -207,6 +201,7 @@ const useMusicStore = create(
             }
           } finally {
             loadPromise = null;
+            scanController = null;
 
             if (useMusicStore.persist.hasHydrated()) {
               set({ loading: false });
@@ -309,7 +304,7 @@ const useMusicStore = create(
 
     {
       name: "music-player-library",
-      storage: createJSONStorage(() => AsyncStorage),
+      storage: createJSONStorage(() => preferenceStorage),
       skipHydration: true,
 
       partialize: (state) => ({

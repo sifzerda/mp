@@ -12,7 +12,7 @@ import {
   AppState,
 } from "react-native";
 
-import MusicArtwork from "music-artwork";
+import MusicArtwork from "../../modules/music-artwork";
 
 import {
   getExternalAudio,
@@ -21,24 +21,17 @@ import {
   importAndPlayExternalAudio,
 } from "../services/externalAudioService";
 
-const CHECK_INTERVAL = 1000;
-
 export default function useExternalAudio(ready) {
   const [songs, setSongs] = useState([]);
   const [busy, setBusy] = useState(false);
 
   const checking = useRef(false);
   const processing = useRef(false);
+  const pendingCheck = useRef(false);
 
   const checkPending = useCallback(async () => {
-    if (
-      !ready ||
-      checking.current ||
-      processing.current ||
-      AppState.currentState !== "active"
-    ) {
-      return;
-    }
+    if (!ready || AppState.currentState !== "active") return;
+    if (checking.current || processing.current) { pendingCheck.current = true; return; }
 
     checking.current = true;
 
@@ -85,51 +78,20 @@ export default function useExternalAudio(ready) {
 
     } finally {
       checking.current = false;
+      if (pendingCheck.current) { pendingCheck.current = false; void checkPending(); }
     }
   }, [ready]);
 
   useEffect(() => {
     if (!ready) return;
 
-    let interval = null;
-
-    function stopChecking() {
-      if (interval !== null) {
-        clearInterval(interval);
-        interval = null;
-      }
-    }
-
-    function startChecking() {
-      stopChecking();
-
-      void checkPending();
-
-      interval = setInterval(
-        checkPending,
-        CHECK_INTERVAL
-      );
-    }
-
-    const subscription = AppState.addEventListener(
-      "change",
-      (state) => {
-        if (state === "active") {
-          startChecking();
-        } else {
-          stopChecking();
-        }
-      }
-    );
-
-    if (AppState.currentState === "active") {
-      startChecking();
-    }
-
-    return () => {
-      stopChecking();
-      subscription.remove();
-    };
+    const subscription = AppState.addEventListener("change", state => {
+      if (state === "active") void checkPending();
+    });
+    // OnNewIntent is emitted only after the native activity queues the URI.
+    const native = MusicArtwork.addPendingAudioListener(() => void checkPending());
+    if (AppState.currentState === "active") void checkPending();
+    return () => { subscription.remove(); native.remove(); };
   }, [ready, checkPending]);
 
   const close = useCallback(() => {
@@ -192,8 +154,9 @@ export default function useExternalAudio(ready) {
     } finally {
       processing.current = false;
       setBusy(false);
+      if (pendingCheck.current) { pendingCheck.current = false; void checkPending(); }
     }
-  }, [songs]);
+  }, [songs, checkPending]);
 
   return {
     songs,

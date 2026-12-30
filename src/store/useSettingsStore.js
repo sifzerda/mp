@@ -5,10 +5,10 @@ import { persist, createJSONStorage } from "zustand/middleware";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { NativeModules, Platform } from "react-native";
 
-const DEFAULT_SETTINGS = { theme: "dark", accent: "#00d9ff", pauseOnDisconnect: true };
+const DEFAULT_SETTINGS = { theme: "dark", accent: "#00d9ff", pauseOnDisconnect: true, restorePlayback: false };
 
 async function syncPauseOnDisconnect(enabled) {
-  if (Platform.OS !== "android") return;
+  if (Platform.OS !== "android" || typeof NativeModules.TrackPlayerModule?.setPauseOnDisconnect !== "function") return;
 
   try {
     await NativeModules.TrackPlayerModule.setPauseOnDisconnect(enabled);
@@ -24,6 +24,10 @@ const useSettingsStore = create(
     (set) => ({
       ...DEFAULT_SETTINGS,
 
+      setRestorePlayback: restorePlayback => {
+        set({ restorePlayback });
+        if (!restorePlayback) void AsyncStorage.removeItem("music-player-session-v1").catch(() => {});
+      },
       setTheme: (theme) => set({ theme }),
       setAccent: (accent) => set({ accent }),
 
@@ -34,6 +38,7 @@ const useSettingsStore = create(
 
       resetSettings: () => {
         set(DEFAULT_SETTINGS);
+        void AsyncStorage.removeItem("music-player-session-v1").catch(() => {});
         void syncPauseOnDisconnect(DEFAULT_SETTINGS.pauseOnDisconnect);
       },
     }),
@@ -45,6 +50,7 @@ const useSettingsStore = create(
         theme: state.theme,
         accent: state.accent,
         pauseOnDisconnect: state.pauseOnDisconnect,
+        restorePlayback: state.restorePlayback,
       }),
     }
   )

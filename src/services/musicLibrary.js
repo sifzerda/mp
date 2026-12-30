@@ -2,10 +2,10 @@
 
 import { AssetField, MediaType, Query, getPermissionsAsync, requestPermissionsAsync } from "expo-media-library";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import MusicArtwork from "music-artwork";
+import MusicArtwork from "../../modules/music-artwork";
 
 const PAGE_SIZE = 200;
-const CONCURRENCY = 4;
+const CONCURRENCY = 8;
 const CACHE_KEY = "music-metadata-cache-v1";
 
 const collator = new Intl.Collator(undefined, {
@@ -72,40 +72,34 @@ function getFileVersion(info) {
 
 /* -------------------- AUDIO METADATA -------------------- */
 
-async function resolveMetadata(info, cache, nextCache) {
-  const uri = info.uri;
-
-  if (!uri) return {};
-
-  const version = getFileVersion(info);
-  const cached = cache.get(uri);
-
-  if (
-    version !== null && cached?.version === version
-  ) {
-    nextCache.set(uri, cached);
-    return cached.metadata;
+async function resolveMetadataBatch(infos, cache, nextCache) {
+  const results = new Map();
+  const missing = [];
+  for (const info of infos) {
+    if (!info?.uri) continue;
+    const version = getFileVersion(info);
+    const cached = cache.get(info.uri);
+    if (version !== null && cached?.version === version) {
+      nextCache.set(info.uri, cached);
+      results.set(info.uri, cached.metadata);
+    } else missing.push({ uri: info.uri, version });
   }
-
-  try {
-    const metadata = (await MusicArtwork.getMetadata(uri)) || {};
-
-    if (
-      version !== null && Object.keys(metadata).length > 0
-    ) {
-      nextCache.set(uri, {
-        version,
-        metadata,
-      });
+  if (missing.length) {
+    const uris = missing.map(item => item.uri);
+    let values;
+    try {
+      values = await MusicArtwork.getMetadataBatch(uris);
+    } catch {
+      const fallback = await Promise.allSettled(uris.map(uri => MusicArtwork.getMetadata(uri)));
+      values = fallback.map(result => result.status === "fulfilled" ? result.value : null);
     }
-
-    return metadata;
-
-  } catch (error) {
-    console.warn("Unable to retrieve song metadata:", error?.message);
-
-    return {};
+    missing.forEach(({ uri, version }, index) => {
+      const metadata = values?.[index] || {};
+      results.set(uri, metadata);
+      if (version !== null && Object.keys(metadata).length > 0) nextCache.set(uri, { version, metadata });
+    });
   }
+  return results;
 }
 
 /* -------------------- FOLDER METADATA -------------------- */
@@ -190,6 +184,8 @@ function normalizeSong(asset, info, metadata, folders) {
 
 export async function getLocalSongs({
   includeAssetIds = false,
+  signal,
+  onPage,
 } = {}) {
   const songs = [];
   const seen = new Set();
@@ -203,10 +199,13 @@ export async function getLocalSongs({
   const nextCache = new Map();
 
   let offset = 0;
+  const checkCancelled = () => { if (signal?.aborted) throw Object.assign(new Error("Scan cancelled"), { code: "SCAN_CANCELLED" }); };
 
   while (true) {
+    checkCancelled();
     const assets = await new Query()
       .eq(AssetField.MEDIA_TYPE, MediaType.AUDIO)
+      .orderBy(AssetField.CREATION_TIME)
       .limit(PAGE_SIZE)
       .offset(offset)
       .exe();
@@ -222,31 +221,16 @@ export async function getLocalSongs({
     for (
       let i = 0; i < assets.length; i += CONCURRENCY
     ) {
-      const page = await Promise.all(
-        assets
-          .slice(i, i + CONCURRENCY)
-          .map(async (asset) => {
-            try {
-              const info = await asset.getInfo();
-
-              if (!info.uri) return null;
-
-              const metadata = await resolveMetadata(info, cache, nextCache);
-
-              return normalizeSong(
-                asset,
-                info,
-                metadata,
-                folders
-              );
-
-            } catch (error) {
-              console.warn("Unable to read audio file:", error?.message);
-
-              return null;
-            }
-          })
-      );
+      checkCancelled();
+      const batch = assets.slice(i, i + CONCURRENCY);
+      const infos = await Promise.all(batch.map(async asset => {
+        try { return await asset.getInfo(); }
+        catch { return null; }
+      }));
+      const metadata = await resolveMetadataBatch(infos, cache, nextCache);
+      const page = infos.map((info, index) => info?.uri
+        ? normalizeSong(batch[index], info, metadata.get(info.uri) || {}, folders)
+        : null);
 
       for (const song of page) {
         if (!song) continue;
@@ -261,10 +245,13 @@ export async function getLocalSongs({
     }
 
     offset += assets.length;
+    checkCancelled();
+    onPage?.(songs, offset);
 
     if (assets.length < PAGE_SIZE) break;
   }
 
+  checkCancelled();
   await saveMetadataCache(nextCache);
 
 songs.sort((a, b) => collator.compare(a.title, b.title));
@@ -298,6 +285,7 @@ async function findAudioAsset(song) {
   while (true) {
     const assets = await new Query()
       .eq(AssetField.MEDIA_TYPE, MediaType.AUDIO)
+      .orderBy(AssetField.CREATION_TIME)
       .limit(PAGE_SIZE)
       .offset(offset)
       .exe();

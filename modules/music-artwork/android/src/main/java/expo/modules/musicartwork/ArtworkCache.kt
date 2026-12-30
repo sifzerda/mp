@@ -23,6 +23,18 @@ internal object ArtworkCache {
     getCacheDirectory(context).deleteRecursively()
     lastPruneTime = 0L
   }
+  fun invalidate(context: Context, uri: String, size: Int, version: String) {
+    synchronized(cacheLock) {
+      val directory = getCacheDirectory(context)
+      val key = hash("$uri|$size|$version")
+      val alias = File(directory, "$key.ref")
+      val target = runCatching { alias.readText() }.getOrNull()
+      if (target != null && target.matches(Regex("[a-f0-9]{64}\\.jpg"))) File(directory, target).delete()
+      alias.delete()
+      File(directory, "$key.jpg").delete()
+    }
+  }
+
   /* -------------------- CACHE DIRECTORY -------------------- */
 
   private fun getCacheDirectory(
@@ -175,6 +187,7 @@ internal object ArtworkCache {
       if (!success) return null
 
       synchronized(cacheLock) {
+        if (outputFile.exists() && outputFile.length() == 0L) outputFile.delete()
         if (!outputFile.exists()) {
           if (!temp.renameTo(outputFile)) {
             return null
