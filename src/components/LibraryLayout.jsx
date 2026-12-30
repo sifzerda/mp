@@ -64,17 +64,11 @@ export default function LibraryLayout({
         {showRefresh && (
           <Pressable
             onPress={loading ? cancelScan : loadSongs}
-            style={[
-              styles.iconButton,
-              loading && styles.disabled,
-            ]}
+            style={styles.iconButton}
             accessibilityRole="button"
             accessibilityLabel={loading ? "Cancel scan" : "Refresh music"}
           >
-            <RefreshCw
-              size={22}
-              color={colors.primary}
-            />
+            {loading ? <X size={22} color={colors.primary} /> : <RefreshCw size={22} color={colors.primary} />}
           </Pressable>
         )}
 

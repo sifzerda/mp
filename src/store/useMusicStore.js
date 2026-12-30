@@ -5,7 +5,7 @@ import { persist, createJSONStorage } from "zustand/middleware";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { getLocalSongs, requestMusicPermission } from "../services/musicLibrary";
 import { loadLibrarySnapshot, saveLibrarySnapshot } from "../services/librarySnapshot";
-import { getLibraryIndex } from "../utils/musicUtils";
+import { getLibraryIndex, compareSongTitles } from "../utils/musicUtils";
 
 /* -------------------- HELPERS -------------------- */
 
@@ -72,6 +72,7 @@ const preferenceStorage = {
 
 let loadPromise;
 let scanController;
+let lastSnapshot = null;
 let hydrationPromise;
 
 /* -------------------- HYDRATION -------------------- */
@@ -112,6 +113,7 @@ const useMusicStore = create(
 
       loading: false,
       scannedCount: 0,
+      scanComplete: false,
       cancelScan: () => scanController?.abort(),
       permissionGranted: null,
       error: null,
@@ -130,6 +132,7 @@ const useMusicStore = create(
             set({
               loading: true,
               scannedCount: 0,
+              scanComplete: false,
               error: null,
             });
 
@@ -146,9 +149,11 @@ const useMusicStore = create(
               return;
             }
 
+            set({ permissionGranted: true });
             // Never expose cached music before the OS permission check.
             if (get().songs.length === 0) {
               const cached = await loadLibrarySnapshot();
+              if (cached) lastSnapshot = cached;
               if (cached?.length) {
                 const visible = filterHiddenSongs(cached, get().hiddenSongKeys);
                 set({ songs: visible, libraryIndex: getLibraryIndex(visible), permissionGranted: true });
@@ -164,7 +169,7 @@ const useMusicStore = create(
               onPage: (partial, scannedCount) => {
                 if (signal.aborted) return;
                 if (progressive) {
-                  const visible = filterHiddenSongs([...partial].sort((a, b) => a.title.localeCompare(b.title)), get().hiddenSongKeys);
+                  const visible = filterHiddenSongs([...partial].sort(compareSongTitles), get().hiddenSongKeys);
                   set({ songs: visible, libraryIndex: getLibraryIndex(visible), scannedCount, permissionGranted: true });
                 } else set({ scannedCount });
               },
@@ -188,7 +193,10 @@ const useMusicStore = create(
               });
             }
 
-            await saveLibrarySnapshot(incoming);
+            set({ scanComplete: true });
+            if (!lastSnapshot || lastSnapshot.length !== incoming.length || incoming.some((song, index) => !shallowEqual(lastSnapshot[index], song))) {
+              if (await saveLibrarySnapshot(incoming)) lastSnapshot = incoming;
+            }
 
 
           } catch (error) {
@@ -276,6 +284,7 @@ const useMusicStore = create(
         if (!song) return;
 
         await waitForHydration();
+        if (loadPromise) await loadPromise;
 
         const key = getSongKey(song);
 
@@ -289,6 +298,10 @@ const useMusicStore = create(
             hiddenSongKeys: state.hiddenSongKeys.filter((item) => item !== key),
           };
         });
+        if (lastSnapshot) {
+          lastSnapshot = lastSnapshot.filter(item => getSongKey(item) !== key);
+          await saveLibrarySnapshot(lastSnapshot);
+        }
       },
 
       /* -------------------- CHECK HIDDEN -------------------- */
