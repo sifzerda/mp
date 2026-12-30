@@ -4,26 +4,26 @@
   "version": "1.0.0",
   "types": "index.d.ts",
   "private": true,
-"expo": {
-  "autolinking": {
-    "nativeModulesDir": "./modules"
-  },
-  "doctor": {
-    "reactNativeDirectoryCheck": {
-      "exclude": [
-        "music-artwork",
-        "react-native-track-player"
-      ]
+  "expo": {
+    "autolinking": {
+      "nativeModulesDir": "./modules"
+    },
+    "doctor": {
+      "reactNativeDirectoryCheck": {
+        "exclude": [
+          "music-artwork",
+          "react-native-track-player"
+        ]
+      }
     }
-  }
-},
+  },
   "scripts": {
     "start": "expo start",
     "android": "expo run:android",
     "postinstall": "patch-package",
     "ios": "expo run:ios",
     "web": "expo start --web",
-    "test": "node --test tests/*.test.mjs",
+    "test": "node --test __tests__/*.test.mjs",
     "verify": "npm test && npx expo-doctor"
   },
   "dependencies": {
