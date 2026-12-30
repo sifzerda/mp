@@ -7,7 +7,7 @@ const config = appConfig.expo;
 export const APP_INFO = Object.freeze({
   name: config.name || "Music Player",
 
-  version: config.version || "1.0.4",
+  version: config.version || "1.1.0",
 
   buildNumber: config.android?.versionCode,
   developer: "Sifzerda",

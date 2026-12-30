@@ -3,13 +3,13 @@ apply plugin: 'com.android.library'
 apply plugin: 'expo-module-gradle-plugin'
 
 group = 'expo.modules.musicartwork'
-version = '1.0.1'
+version = '1.1.0'
 
 android {
     namespace "expo.modules.musicartwork"
 
     defaultConfig {
-        versionCode 2
-        versionName "1.0.1"
+        versionCode 7
+        versionName "1.1.0"
     }
 }
