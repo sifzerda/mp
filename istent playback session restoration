@@ -1,0 +1,11 @@
+warning: in the working copy of 'src/navigation/LibraryNavigator.jsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/screens/SettingsScreen.jsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/services/audioService.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/services/playbackService.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/store/useSettingsStore.js', LF will be replaced by CRLF the next time Git touches it
+ src/navigation/LibraryNavigator.jsx |   6 [32m++[m[31m-[m
+ src/screens/SettingsScreen.jsx      |  13 [32m+++++[m
+ src/services/audioService.js        | 103 [32m+++++++++++++++[m[31m---------------------[m
+ src/services/playbackService.js     |   6 [32m++[m[31m-[m
+ src/store/useSettingsStore.js       |   6 [32m++[m[31m-[m
+ 5 files changed, 71 insertions(+), 63 deletions(-)

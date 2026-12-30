@@ -20,6 +20,7 @@ import useMusicStore from "../store/useMusicStore";
 import usePlaylistStore from "../store/usePlaylistStore";
 
 import LibraryTabBar from "./LibraryTabBar";
+import { restoreSavedPlayback } from "../services/audioService";
 import useTheme from "../theme/useTheme";
 
 const Tab = createBottomTabNavigator();
@@ -131,7 +132,10 @@ export default function LibraryNavigator() {
 
   useEffect(() => {
     Promise.allSettled([
-      loadSongs(),
+      loadSongs().then(() => {
+        const state = useMusicStore.getState();
+        return restoreSavedPlayback(state.permissionGranted && !state.error ? state.libraryIndex.songsById : new Map());
+      }),
       loadPlaylists(),
     ]).then((results) => {
       for (const result of results) {
