@@ -33,11 +33,13 @@ export interface MusicArtworkModule {
   getArtwork(uri: string, size?: number, version?: string): Promise<string | null>;
 
   getMetadata(uri: string): Promise<MusicMetadata>;
+  getMetadataBatch(uris: string[]): Promise<(MusicMetadata | null)[]>;
 
   getMusicFolders(): Promise<Record<string, MusicFolder>>;
 
   clearCache(): Promise<void>;
 
+  addPendingAudioListener(listener: () => void): { remove(): void };
   consumePendingAudioUris(): Promise<string[]>;
 
 getAudioFileInfo(uri: string): Promise<AudioFileInfo>;

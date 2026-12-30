@@ -112,6 +112,9 @@ private fun getAudioFileInfo(
 
   override fun definition() = ModuleDefinition {
     Name("MusicArtwork")
+    Events("onPendingAudio")
+    OnNewIntent { _ -> sendEvent("onPendingAudio", android.os.Bundle()) }
+
 
     AsyncFunction("consumePendingAudioUris") {
     val activity = appContext.currentActivity
@@ -139,6 +142,12 @@ AsyncFunction("importAudioFile") { uri: String -> val context = requireNotNull(a
     AsyncFunction("getMetadata") { uri: String -> val context = requireNotNull(appContext.reactContext)
   extractMetadata(context, uri)
 }
+
+    AsyncFunction("getMetadataBatch") { uris: List<String> ->
+      require(uris.size <= 32) { "Metadata batch too large" }
+      val context = requireNotNull(appContext.reactContext)
+      uris.map { uri -> runCatching { extractMetadata(context, uri) }.getOrNull() }
+    }
 
  AsyncFunction("getMusicFolders") {
       val context = requireNotNull(appContext.reactContext)
