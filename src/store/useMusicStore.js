@@ -60,6 +60,7 @@ function filterHiddenSongs(songs, hiddenSongKeys) {
 const initialSongs = [];
 
 let loadPromise;
+let scanController;
 let hydrationPromise;
 let previousAssetIds = null;
 
@@ -130,6 +131,8 @@ const useMusicStore = create(
       hiddenSongKeys: [],
 
       loading: false,
+      scannedCount: 0,
+      cancelScan: () => scanController?.abort(),
       permissionGranted: null,
       error: null,
 
@@ -138,12 +141,15 @@ const useMusicStore = create(
       loadSongs: () => {
         if (loadPromise) return loadPromise;
 
+        scanController = new AbortController();
+        const signal = scanController.signal;
         loadPromise = (async () => {
           try {
             await waitForHydration();
 
             set({
               loading: true,
+              scannedCount: 0,
               error: null,
             });
 
@@ -170,13 +176,23 @@ const useMusicStore = create(
               }
             }
 
+            const progressive = get().songs.length === 0;
             const {
               songs: incoming,
               assetIds,
             } = await getLocalSongs({
               includeAssetIds: true,
+              signal,
+              onPage: (partial, scannedCount) => {
+                if (signal.aborted) return;
+                if (progressive) {
+                  const visible = filterHiddenSongs([...partial].sort((a, b) => a.title.localeCompare(b.title)), get().hiddenSongKeys);
+                  set({ songs: visible, libraryIndex: getLibraryIndex(visible), scannedCount, permissionGranted: true });
+                } else set({ scannedCount });
+              },
             });
 
+            if (signal.aborted) return;
             const state = get();
 
             const visibleSongs = filterHiddenSongs(incoming, state.hiddenSongKeys);
@@ -199,6 +215,7 @@ const useMusicStore = create(
 
           } catch (error) {
             previousAssetIds = null;
+            if (error?.code === "SCAN_CANCELLED") return;
 
             if (useMusicStore.persist.hasHydrated()) {
               set({ error: error?.message || "Unable to load music" });
@@ -207,6 +224,7 @@ const useMusicStore = create(
             }
           } finally {
             loadPromise = null;
+            scanController = null;
 
             if (useMusicStore.persist.hasHydrated()) {
               set({ loading: false });

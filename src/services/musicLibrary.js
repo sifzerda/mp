@@ -190,6 +190,8 @@ function normalizeSong(asset, info, metadata, folders) {
 
 export async function getLocalSongs({
   includeAssetIds = false,
+  signal,
+  onPage,
 } = {}) {
   const songs = [];
   const seen = new Set();
@@ -203,10 +205,13 @@ export async function getLocalSongs({
   const nextCache = new Map();
 
   let offset = 0;
+  const checkCancelled = () => { if (signal?.aborted) throw Object.assign(new Error("Scan cancelled"), { code: "SCAN_CANCELLED" }); };
 
   while (true) {
+    checkCancelled();
     const assets = await new Query()
       .eq(AssetField.MEDIA_TYPE, MediaType.AUDIO)
+      .orderBy(AssetField.CREATION_TIME)
       .limit(PAGE_SIZE)
       .offset(offset)
       .exe();
@@ -222,6 +227,7 @@ export async function getLocalSongs({
     for (
       let i = 0; i < assets.length; i += CONCURRENCY
     ) {
+      checkCancelled();
       const page = await Promise.all(
         assets
           .slice(i, i + CONCURRENCY)
@@ -261,10 +267,13 @@ export async function getLocalSongs({
     }
 
     offset += assets.length;
+    checkCancelled();
+    onPage?.(songs, offset);
 
     if (assets.length < PAGE_SIZE) break;
   }
 
+  checkCancelled();
   await saveMetadataCache(nextCache);
 
 songs.sort((a, b) => collator.compare(a.title, b.title));
@@ -298,6 +307,7 @@ async function findAudioAsset(song) {
   while (true) {
     const assets = await new Query()
       .eq(AssetField.MEDIA_TYPE, MediaType.AUDIO)
+      .orderBy(AssetField.CREATION_TIME)
       .limit(PAGE_SIZE)
       .offset(offset)
       .exe();
