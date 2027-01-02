@@ -3,7 +3,7 @@
 import { memo, useEffect, useState } from "react";
 import { View, Text, Pressable, Modal, StyleSheet, Alert } from "react-native";
 import Slider from "@react-native-community/slider";
-import { X, RotateCcw, Gauge } from "lucide-react-native";
+import { X, RotateCcw, Gauge, Plus, Minus } from "lucide-react-native";
 import { setPlaybackSpeed } from "../services/audioService";
 import usePlaybackStore from "../store/usePlaybackStore";
 import usePlaybackAction from "../hooks/usePlaybackAction";
@@ -78,22 +78,22 @@ function PlaySpeedModal({
   }, [visible, speed]);
 
   function changeSpeed(value) {
-    const rounded = Number(value.toFixed(2));
+    const rounded = Number(Math.min(MAX_SPEED, Math.max(MIN_SPEED, value)).toFixed(2));
 
-    setDraft(rounded);
-
-    if (rounded === speed) return;
+    if (rounded === speed) {
+      setDraft(speed);
+      return;
+    }
 
     return runAction(async () => {
+      setDraft(rounded);
+
       try {
         await setPlaybackSpeed(rounded);
       } catch (error) {
         setDraft(speed);
 
-        Alert.alert(
-          "Playback speed error",
-          error?.message || "Unable to change speed."
-        );
+        Alert.alert("Playback speed error", error?.message || "Unable to change speed.");
       }
     });
   }
@@ -146,9 +146,37 @@ function PlaySpeedModal({
           </View>
 
           <View style={styles.speedDisplay}>
-            <Text style={styles.speedValue}>
-              {draft.toFixed(2)}×
-            </Text>
+            <View style={styles.speedControlRow}>
+              <Pressable
+                onPress={() => changeSpeed(draft - STEP)}
+                disabled={busy || draft <= MIN_SPEED}
+                style={[
+                  styles.stepButton,
+                  (busy || draft <= MIN_SPEED) && styles.stepButtonDisabled,
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel="Decrease playback speed by 5 percent"
+              >
+                <Minus size={26} color={colors.text} />
+              </Pressable>
+
+              <Text style={styles.speedValue}>
+                {draft.toFixed(2)}×
+              </Text>
+
+              <Pressable
+                onPress={() => changeSpeed(draft + STEP)}
+                disabled={busy || draft >= MAX_SPEED}
+                style={[
+                  styles.stepButton,
+                  (busy || draft >= MAX_SPEED) && styles.stepButtonDisabled,
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel="Increase playback speed by 5 percent"
+              >
+                <Plus size={26} color={colors.text} />
+              </Pressable>
+            </View>
 
             <Text style={styles.description}>
               {description}
@@ -401,4 +429,28 @@ const createStyles = (colors) =>
       fontSize: 15,
       fontWeight: "700",
     },
+
+    speedControlRow: {
+      width: "100%",
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 12,
+    },
+
+    stepButton: {
+      width: 48,
+      height: 48,
+      borderRadius: 14,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: colors.surfaceAlt,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+
+    stepButtonDisabled: {
+      opacity: 0.35,
+    },
+
   });
